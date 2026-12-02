@@ -2,8 +2,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize, sep } from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
-import type { MsgCliente, MsgServidor, Painel, RespostaPareamento } from '../compartilhado/remoto'
-import { IDS_CONTA, type ContaId } from '../compartilhado/tipos'
+import type { MsgServidor, Painel, PerfilCaptura, RespostaPareamento } from '../compartilhado/remoto'
+import { lerMsgCliente } from '../compartilhado/validacao'
+import type { Quadro, Transmissao } from './captura'
+import type { ContaId } from '../compartilhado/tipos'
 import type { Pareamento } from './pareamento'
 import { ipPrivado } from './rede'
 
@@ -25,6 +27,7 @@ interface Cliente {
   ws: WebSocket
   aparelho: string | null
   vivo: boolean
+  transmissao: { conta: ContaId; t: Transmissao } | null
 }
 
 export interface OpcoesRemoto {
@@ -33,6 +36,8 @@ export interface OpcoesRemoto {
   pareamento: Pareamento
   aoRecarregar: (id: ContaId) => void
   aoMudarConexoes: () => void
+  transmitir: (id: ContaId, perfil: PerfilCaptura, largura: number, enviar: (q: Quadro) => void) => Transmissao | null
+  aoPararTransmissao: (id: ContaId) => void
 }
 
 export class ServidorCelular {
@@ -43,7 +48,7 @@ export class ServidorCelular {
 
   constructor(private readonly op: OpcoesRemoto) {
     this.http = createServer((req, res) => void this.atender(req, res))
-    this.wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 })
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 })
     this.http.on('upgrade', (req, socket, cabeca) => {
       if (!this.origemConfiavel(req) || new URL(req.url ?? '/', 'http://x').pathname !== '/ws') {
         socket.destroy()
@@ -85,25 +90,22 @@ export class ServidorCelular {
   }
 
   private conectar(ws: WebSocket): void {
-    const c: Cliente = { ws, aparelho: null, vivo: true }
+    const c: Cliente = { ws, aparelho: null, vivo: true, transmissao: null }
     this.clientes.add(c)
     const prazo = setTimeout(() => c.aparelho || ws.close(4000, 'sem autenticação'), PRAZO_AUTH_MS)
     ws.on('pong', () => (c.vivo = true))
     ws.on('close', () => {
       clearTimeout(prazo)
+      this.pararTransmissao(c)
       this.clientes.delete(c)
       if (c.aparelho) this.op.aoMudarConexoes()
     })
     ws.on('message', (dados, binario) => {
       if (binario) return
-      let msg: MsgCliente
-      try {
-        msg = JSON.parse(dados.toString()) as MsgCliente
-      } catch {
-        return
-      }
+      const msg = lerMsgCliente(dados.toString())
+      if (!msg) return
       if (!c.aparelho) {
-        if (msg.tipo !== 'auth' || typeof msg.token !== 'string') return
+        if (msg.tipo !== 'auth') return
         const ap = this.op.pareamento.validar(msg.token)
         if (!ap) {
           this.enviar(ws, { tipo: 'auth-erro' })
@@ -117,8 +119,44 @@ export class ServidorCelular {
         this.op.aoMudarConexoes()
         return
       }
-      if (msg.tipo === 'recarregar' && IDS_CONTA.includes(msg.conta)) this.op.aoRecarregar(msg.conta)
+      switch (msg.tipo) {
+        case 'recarregar':
+          this.op.aoRecarregar(msg.conta)
+          break
+        case 'assistir': {
+          this.pararTransmissao(c)
+          const t = this.op.transmitir(msg.conta, msg.perfil, msg.largura, (q) => this.enviarQuadro(ws, q))
+          if (t) c.transmissao = { conta: msg.conta, t }
+          break
+        }
+        case 'parar':
+          this.pararTransmissao(c)
+          break
+        case 'ack':
+          c.transmissao?.t.confirmar()
+          break
+        case 'entrada':
+          void c.transmissao?.t.entrada(msg.entrada)
+          break
+      }
     })
+  }
+
+  private pararTransmissao(c: Cliente): void {
+    if (!c.transmissao) return
+    c.transmissao.t.parar()
+    const conta = c.transmissao.conta
+    c.transmissao = null
+    const outro = [...this.clientes].some((x) => x.transmissao?.conta === conta)
+    if (!outro) this.op.aoPararTransmissao(conta)
+  }
+
+  private enviarQuadro(ws: WebSocket, q: Quadro): void {
+    if (ws.readyState !== ws.OPEN) return
+    const cab = Buffer.alloc(4)
+    cab.writeUInt16BE(Math.min(65535, q.larguraCss), 0)
+    cab.writeUInt16BE(Math.min(65535, q.alturaCss), 2)
+    ws.send(Buffer.concat([cab, q.jpeg]), { binary: true })
   }
 
   private enviar(ws: WebSocket, msg: MsgServidor): void {

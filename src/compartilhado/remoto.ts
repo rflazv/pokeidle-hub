@@ -27,9 +27,24 @@ export type MsgServidor =
   | { tipo: 'auth-ok'; aparelho: string }
   | { tipo: 'auth-erro' }
 
+export type PerfilCaptura = 'tela' | 'economico' | 'miniatura'
+
+export type EntradaRemota =
+  | { tipo: 'toque'; x: number; y: number }
+  | { tipo: 'rolar'; x: number; y: number; dx: number; dy: number }
+  | { tipo: 'texto'; valor: string }
+  | { tipo: 'tecla'; tecla: 'Enter' | 'Backspace' | 'Escape' }
+
 export type MsgCliente =
   | { tipo: 'auth'; token: string }
   | { tipo: 'recarregar'; conta: ContaId }
+  | { tipo: 'assistir'; conta: ContaId; perfil: PerfilCaptura; largura: number }
+  | { tipo: 'parar' }
+  | { tipo: 'ack' }
+  | { tipo: 'entrada'; entrada: EntradaRemota }
+
+/** Cabeçalho binário de cada quadro: largura e altura da página em pixels CSS (uint16 cada), seguido do JPEG. */
+export const TAMANHO_CABECALHO_QUADRO = 4
 
 export type RespostaPareamento =
   | { ok: true; token: string }
