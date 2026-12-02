@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ContaId, ContaView, EstadoApp, Layout, Retangulo } from '../../compartilhado/tipos'
 import { COR_TOM, formatarMoedas, formatarRam, statusDe } from '../../compartilhado/apresentacao'
 import { MAX_CONTAS } from '../../compartilhado/tipos'
+import type { SessaoJogo } from '../../compartilhado/leitura'
 import { calcularGrade } from './layout'
 import { JanelaPareamento } from './Pareamento'
 
@@ -300,12 +301,24 @@ function CartaoResumo({ conta }: { conta: ContaView }) {
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Numero rotulo="Moedas" valor={conta.moedas === null ? '—' : formatarMoedas(conta.moedas)} cor="text-amber-300"
-            detalhe={conta.moedasPorHora === null ? 'medindo…' : `${conta.taxaEstimada ? '~' : ''}+${formatarMoedas(conta.moedasPorHora)}/h`} />
-          <Numero rotulo="Sessão" valor={conta.sessaoMs === null ? '—' : formatarDuracao(conta.sessaoMs)} detalhe="desde que o app abriu a conta" />
-          <Numero rotulo="Hunt" valor={conta.hunt ?? 'nenhuma'} detalhe={conta.hunt ? 'atual' : 'escolha uma hunt no jogo'} largo />
-        </div>
+        {conta.sessaoJogo ? (
+          <SessaoDoJogo s={conta.sessaoJogo} hunt={conta.hunt} />
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <Numero rotulo="Moedas" valor={conta.moedas === null ? '—' : formatarMoedas(conta.moedas)} cor="text-amber-300"
+                detalhe={conta.moedasPorHora === null ? 'medindo…' : `${conta.taxaEstimada ? '~' : ''}+${formatarMoedas(conta.moedasPorHora)}/h`} />
+              <Numero rotulo="Sessão" valor={conta.sessaoMs === null ? '—' : formatarDuracao(conta.sessaoMs)} detalhe="desde que o app abriu a conta" />
+              <Numero rotulo="Hunt" valor={conta.hunt ?? 'nenhuma'} detalhe={conta.hunt ? 'atual' : 'escolha uma hunt no jogo'} largo />
+            </div>
+            {conta.situacao !== 'login' && conta.situacao !== 'carregando' && conta.situacao !== 'sem-dados' && (
+              <p className="rounded-lg border border-dashed border-zinc-700 p-3 text-xs text-zinc-400">
+                Para ver XP/h, abates, capturas, gastos e lucro: mostre o jogo (botão ≡), abra o card <b>Sessão</b> e volte
+                para o resumo. O jogo fecha esse card quando a página recarrega.
+              </p>
+            )}
+          </>
+        )}
 
         <p className="text-center text-xs text-zinc-500">
           Modo resumo: o jogo continua rodando, só não é desenhado.{' '}
@@ -314,6 +327,25 @@ function CartaoResumo({ conta }: { conta: ContaView }) {
           </button>
         </p>
       </div>
+    </div>
+  )
+}
+
+function SessaoDoJogo({ s, hunt }: { s: SessaoJogo; hunt: string | null }) {
+  const n = (v: number | null) => (v === null ? '—' : formatarMoedas(v))
+  const h = (v: number | null) => (v === null ? '' : `${v >= 0 ? '+' : ''}${formatarMoedas(v)}/h`)
+  const lucroNegativo = (s.lucro ?? 0) < 0
+
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Numero rotulo="Tempo da hunt" valor={s.tempoMs === null ? '—' : formatarDuracao(s.tempoMs)} detalhe={hunt ?? 'sem hunt'} />
+      <Numero rotulo="Lucro líquido" valor={n(s.lucro)} detalhe={h(s.lucroH)} cor={lucroNegativo ? 'text-red-400' : 'text-emerald-400'} />
+      <Numero rotulo="Gold" valor={n(s.gold)} detalhe={h(s.goldH)} cor="text-amber-300" />
+      <Numero rotulo="Gold gasto" valor={s.gasto ? `−${n(Math.abs(s.gasto))}` : '0'} detalhe={h(s.gastoH)} cor="text-zinc-300" />
+      <Numero rotulo="XP treinador" valor={n(s.xpTreinador)} detalhe={h(s.xpTreinadorH)} />
+      <Numero rotulo="XP pokémon" valor={n(s.xpPokemon)} detalhe={h(s.xpPokemonH)} />
+      <Numero rotulo="Abatidos" valor={n(s.abates)} detalhe={h(s.abatesH)} />
+      <Numero rotulo="Capturas" valor={n(s.capturas)} detalhe={`shiny: ${s.shiniesVistos ?? 0} vistos · ${s.shinies ?? 0} capturados`} cor="text-emerald-300" />
     </div>
   )
 }

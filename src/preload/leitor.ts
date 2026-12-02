@@ -1,5 +1,12 @@
 import { ipcRenderer } from 'electron'
-import { SELETORES, lerNumero, type Leitura } from '../compartilhado/leitura'
+import {
+  SELETORES,
+  SELETORES_SESSAO,
+  lerNumero,
+  lerTempo,
+  type Leitura,
+  type SessaoJogo,
+} from '../compartilhado/leitura'
 
 // Só lê a tela: nunca clica, digita ou altera a página do jogo.
 
@@ -28,6 +35,16 @@ function larguraPct(seletor: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+function lerSessao(): SessaoJogo | null {
+  const painel = el(SELETORES.sessaoPainel)
+  if (!painel || painel.classList.contains('hidden') || !painel.firstElementChild) return null
+  const sessao = { tempoMs: lerTempo(texto(SELETORES.sessaoTempo)) } as SessaoJogo
+  for (const [campo, seletor] of Object.entries(SELETORES_SESSAO)) {
+    sessao[campo as keyof SessaoJogo] = lerNumero(painel.querySelector(seletor)?.textContent)
+  }
+  return sessao
+}
+
 function ler(): Leitura {
   let tela: Leitura['tela'] = 'jogo'
   if (visivel(SELETORES.outraSessao)) tela = 'outra-sessao'
@@ -37,7 +54,7 @@ function ler(): Leitura {
 
   // Antes do login o HTML do jogo já existe com valores de exemplo (Nv 1, 0 moedas).
   if (tela !== 'jogo') {
-    return { momento: Date.now(), tela, nick: null, nivel: null, moedas: null, xpPct: null, hunt: null, online: null }
+    return { momento: Date.now(), tela, nick: null, nivel: null, moedas: null, xpPct: null, hunt: null, online: null, sessao: null }
   }
   const hunt = texto(SELETORES.hunt)
   return {
@@ -49,6 +66,7 @@ function ler(): Leitura {
     xpPct: larguraPct(SELETORES.xpBarra),
     hunt: hunt && !hunt.includes('→') ? hunt : null,
     online: texto(SELETORES.online),
+    sessao: lerSessao(),
   }
 }
 

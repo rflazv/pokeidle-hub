@@ -22,7 +22,7 @@ Fases 1 a 4 implementadas. Já funciona:
 
 - **Deixar uma conta maior:** botão `⤢` no cabeçalho da conta (ou `⋯ → Deixar maior que as outras`). Ela ocupa cerca de 3/4 da largura e as outras ficam empilhadas à direita.
 - **Grupos:** `+ Grupo` na barra de cima cria uma aba. Para colocar uma conta num grupo, use `⋯ → Grupo`. Clique duas vezes na aba para renomear e use o botão direito para remover. As contas de outros grupos continuam farmando, só não aparecem na tela.
-- **Modo resumo:** botão `≡` no cabeçalho da conta. Troca o jogo por um cartão com nick, nível, XP, moedas, moedas por hora, hunt e tempo de sessão. O jogo continua rodando, só não é desenhado.
+- **Modo resumo:** botão `≡` no cabeçalho da conta. Troca o jogo por um cartão com nick, nível, XP, moedas, moedas por hora, hunt e tempo de sessão. O jogo continua rodando, só não é desenhado. Se o card **Sessão** do jogo estiver aberto nessa conta, o resumo mostra também os números dele: tempo da hunt, XP de treinador e de pokémon, gold, abatidos, capturas, shinies, gasto e lucro líquido, com o ritmo por hora. O jogo só atualiza esse card enquanto ele está aberto e o fecha quando a página recarrega, então é preciso abri-lo de novo depois de uma recarga.
 
 ### Memória RAM
 

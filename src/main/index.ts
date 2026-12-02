@@ -26,7 +26,7 @@ import { Contas, type Config } from './contas'
 import { Visoes } from './visoes'
 import { iconeBandeja } from './icone'
 import { Coletor } from './coletor'
-import type { Leitura } from '../compartilhado/leitura'
+import { CAMPOS_SESSAO, type Leitura, type SessaoJogo } from '../compartilhado/leitura'
 import { PORTA_CELULAR, type Painel } from '../compartilhado/remoto'
 import { Pareamento, type Aparelho } from './pareamento'
 import { ServidorCelular } from './remoto'
@@ -97,8 +97,16 @@ function leituraValida(l: unknown): l is Leitura {
     numOuNulo(x.xpPct) &&
     txtOuNulo(x.nick) &&
     txtOuNulo(x.hunt) &&
-    txtOuNulo(x.online)
+    txtOuNulo(x.online) &&
+    (x.sessao === null ||
+      (typeof x.sessao === 'object' && CAMPOS_SESSAO.every((k) => numOuNulo((x.sessao as Record<string, unknown>)[k]))))
   )
+}
+
+/** Copia só os campos conhecidos, para nada inesperado vindo da página chegar à interface. */
+function limparSessao(s: SessaoJogo | null): SessaoJogo | null {
+  if (!s) return null
+  return Object.fromEntries(CAMPOS_SESSAO.map((k) => [k, s[k]])) as SessaoJogo
 }
 
 /** Recarrega uma vez por episódio de conta parada; o limite por hora fica com as visões. */
@@ -133,6 +141,7 @@ function estado(): EstadoApp {
         moedas: r?.moedas ?? null,
         xpPct: r?.xpPct ?? null,
         sessaoMs: r?.sessaoMs ?? null,
+        sessaoJogo: r?.sessaoJogo ?? null,
         hunt: r?.hunt ?? null,
         moedasPorHora: r?.moedasPorHora ?? null,
         taxaEstimada: r?.taxaEstimada ?? true,
@@ -536,7 +545,7 @@ function registrarIpc(): void {
   })
   ipcMain.on('leitura', (e, l: unknown) => {
     const id = visoes.idDe(e.sender.id)
-    if (id && leituraValida(l)) coletorDe(id).registrar({ ...l, momento: Date.now() })
+    if (id && leituraValida(l)) coletorDe(id).registrar({ ...l, sessao: limparSessao(l.sessao), momento: Date.now() })
   })
   ipcMain.on('menu-conta', (_e, id: unknown) => {
     if (ehIdConta(id)) menuConta(id)

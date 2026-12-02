@@ -1,4 +1,4 @@
-import type { Leitura } from '../compartilhado/leitura'
+import type { Leitura, SessaoJogo } from '../compartilhado/leitura'
 import type { Situacao } from '../compartilhado/tipos'
 
 export interface Resumo {
@@ -9,6 +9,7 @@ export interface Resumo {
   xpPct: number | null
   /** Tempo desde a primeira leitura dentro do jogo. */
   sessaoMs: number | null
+  sessaoJogo: SessaoJogo | null
   hunt: string | null
   moedasPorHora: number | null
   /** true enquanto a taxa usa menos de 60 minutos de dados. */
@@ -64,6 +65,7 @@ export class Coletor {
       moedas: l?.moedas ?? null,
       xpPct: l?.xpPct ?? null,
       sessaoMs: this.inicio === null ? null : agora - this.inicio,
+      sessaoJogo: l?.sessao ?? null,
       hunt: l?.hunt ?? null,
       moedasPorHora: this.taxa(agora),
       taxaEstimada: this.inicio === null || agora - this.inicio < JANELA_MS,

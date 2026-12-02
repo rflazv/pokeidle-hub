@@ -1,3 +1,5 @@
+import type { SessaoJogo } from './leitura'
+
 export const MAX_CONTAS = 4
 
 export type ContaId = 'conta1' | 'conta2' | 'conta3' | 'conta4'
@@ -40,6 +42,8 @@ export interface ContaView extends Conta {
   moedas: number | null
   xpPct: number | null
   sessaoMs: number | null
+  /** Números do card "Sessão" do jogo, quando o card está aberto na conta. */
+  sessaoJogo: SessaoJogo | null
   hunt: string | null
   moedasPorHora: number | null
   taxaEstimada: boolean
