@@ -48,6 +48,8 @@ pnpm typecheck    # checagem de tipos
 pnpm dist:win     # gera o instalador e a versão portátil em dist/
 ```
 
+Sem instalar nada: quando o projeto estiver no GitHub, cada envio para a `main` roda o workflow **CI**, que testa o código e gera o instalador e a versão portátil num Windows. Os `.exe` ficam em **Actions → CI → Artifacts → pokeidle-hub-windows**.
+
 Os dados ficam em `%APPDATA%\pokeidle-hub` (configuração e logins de cada conta).
 
 ### Atalhos
