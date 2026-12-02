@@ -16,7 +16,17 @@ export interface Conta {
   apelido: string
   ligada: boolean
   zoom: number
+  grupo?: string
+  /** Mostra só um cartão com os números; o jogo segue rodando sem ser desenhado. */
+  resumo?: boolean
 }
+
+export interface Grupo {
+  id: string
+  nome: string
+}
+
+export type Memoria = 'normal' | 'reduzida'
 
 export type Situacao = 'sem-dados' | 'carregando' | 'login' | 'outra-sessao' | 'sem-hunt' | 'cacando' | 'parada'
 
@@ -27,6 +37,9 @@ export interface ContaView extends Conta {
   situacao: Situacao
   nick: string | null
   nivel: number | null
+  moedas: number | null
+  xpPct: number | null
+  sessaoMs: number | null
   hunt: string | null
   moedasPorHora: number | null
   taxaEstimada: boolean
@@ -48,6 +61,10 @@ export interface EstadoApp {
   contas: ContaView[]
   layout: Layout
   foco: ContaId | null
+  destaque: ContaId | null
+  grupos: Grupo[]
+  grupoAtivo: string | null
+  memoria: Memoria
   total: { cpu: number; ramMB: number }
   celular: { conectados: number; erro: string | null }
 }
@@ -79,6 +96,13 @@ export interface ApiShell {
   definirLayout(layout: Layout): Promise<void>
   trocarOrdem(a: ContaId, b: ContaId): Promise<void>
   abrirMenu(id: ContaId): void
+  abrirOpcoes(): void
+  definirDestaque(id: ContaId | null): Promise<void>
+  definirResumo(id: ContaId, resumo: boolean): Promise<void>
+  criarGrupo(): Promise<void>
+  renomearGrupo(id: string, nome: string): Promise<void>
+  removerGrupo(id: string): void
+  ativarGrupo(id: string | null): Promise<void>
   abrirPareamento(): Promise<InfoPareamento>
   fecharPareamento(): void
   aparelhos(): Promise<AparelhoView[]>

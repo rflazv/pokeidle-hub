@@ -23,7 +23,7 @@ function comPrazo<T>(p: Promise<T>, ms: number): Promise<T> {
 
 const anexados = new WeakSet<WebContents>()
 
-async function comando<T = unknown>(wc: WebContents, metodo: string, params?: object): Promise<T> {
+export async function comando<T = unknown>(wc: WebContents, metodo: string, params?: object): Promise<T> {
   if (!anexados.has(wc)) {
     if (!wc.debugger.isAttached()) wc.debugger.attach('1.3')
     anexados.add(wc)

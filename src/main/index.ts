@@ -11,7 +11,16 @@ import {
   powerSaveBlocker,
   shell,
 } from 'electron'
-import type { AparelhoView, ContaId, Economia, EstadoApp, InfoPareamento, Layout, Retangulo } from '../compartilhado/tipos'
+import type {
+  AparelhoView,
+  ContaId,
+  Economia,
+  EstadoApp,
+  InfoPareamento,
+  Layout,
+  Memoria,
+  Retangulo,
+} from '../compartilhado/tipos'
 import { IDS_CONTA } from '../compartilhado/tipos'
 import { Contas, type Config } from './contas'
 import { Visoes } from './visoes'
@@ -24,11 +33,16 @@ import { ServidorCelular } from './remoto'
 import { Transmissao } from './captura'
 import { ipsDoPc } from './rede'
 import QRCode from 'qrcode'
+import { INTERVALO_ALIVIO_MS, aliviarMemoria } from './memoria'
 
 // A caçada precisa continuar com a janela escondida ou coberta por outras.
 app.commandLine.appendSwitch('disable-background-timer-throttling')
 app.commandLine.appendSwitch('disable-renderer-backgrounding')
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+// Lido antes do app iniciar porque as opções do V8 só valem na abertura.
+if (lerJson<Partial<Config>>('config.json')?.memoria === 'reduzida') {
+  app.commandLine.appendSwitch('js-flags', '--optimize-for-size')
+}
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -116,6 +130,9 @@ function estado(): EstadoApp {
         situacao: r?.situacao ?? 'sem-dados',
         nick: r?.nick ?? null,
         nivel: r?.nivel ?? null,
+        moedas: r?.moedas ?? null,
+        xpPct: r?.xpPct ?? null,
+        sessaoMs: r?.sessaoMs ?? null,
         hunt: r?.hunt ?? null,
         moedasPorHora: r?.moedasPorHora ?? null,
         taxaEstimada: r?.taxaEstimada ?? true,
@@ -124,6 +141,10 @@ function estado(): EstadoApp {
     }),
     layout: contas.layout,
     foco,
+    destaque: contas.destaque,
+    grupos: [...contas.grupos],
+    grupoAtivo: contas.grupoAtivo,
+    memoria: contas.memoria,
     total,
     celular: { conectados: servidor?.conectados ?? 0, erro: erroServidor },
   }
@@ -267,18 +288,20 @@ function criarJanela(): void {
   else void janela.loadFile(join(__dirname, '../renderer/shell/index.html'))
 }
 
-function menuBandeja(): Menu {
-  const mostrar = () => {
-    janela.show()
-    janela.focus()
-  }
+function itensOpcoes(): Electron.MenuItemConstructorOptions[] {
   const economia = (modo: Economia) => {
     contas.definirEconomia(modo)
     visoes.definirEconomia(modo)
     tray?.setContextMenu(menuBandeja())
   }
-  return Menu.buildFromTemplate([
-    { label: 'Abrir', click: mostrar },
+  const memoria = (modo: Memoria) => {
+    contas.definirMemoria(modo)
+    visoes.definirMemoriaReduzida(modo === 'reduzida')
+    if (modo === 'reduzida') aliviarTodas()
+    tray?.setContextMenu(menuBandeja())
+    notificar()
+  }
+  return [
     {
       label: 'Contas fora da tela',
       submenu: [
@@ -296,6 +319,36 @@ function menuBandeja(): Menu {
         },
       ],
     },
+    {
+      label: 'Memória RAM',
+      submenu: [
+        { label: 'Normal', type: 'radio', checked: contas.memoria === 'normal', click: () => memoria('normal') },
+        {
+          label: 'Reduzida: libera caches a cada 2 min (efeito completo ao reabrir o app)',
+          type: 'radio',
+          checked: contas.memoria === 'reduzida',
+          click: () => memoria('reduzida'),
+        },
+      ],
+    },
+  ]
+}
+
+function aliviarTodas(): void {
+  for (const c of contas.lista) {
+    const wc = visoes.webContentsDe(c.id)
+    if (wc) void aliviarMemoria(wc)
+  }
+}
+
+function menuBandeja(): Menu {
+  const mostrar = () => {
+    janela.show()
+    janela.focus()
+  }
+  return Menu.buildFromTemplate([
+    { label: 'Abrir', click: mostrar },
+    ...itensOpcoes(),
     {
       label: 'Desligar todas as contas',
       click: () => {
@@ -334,12 +387,22 @@ function focar(id: ContaId | null): void {
   notificar()
 }
 
+function definirDestaque(id: ContaId | null): void {
+  contas.definirDestaque(id)
+  notificar()
+}
+
+function definirResumo(id: ContaId, resumo: boolean): void {
+  contas.atualizar(id, { resumo })
+  notificar()
+}
+
 function aoTeclar(e: Electron.Event, input: Electron.Input): void {
   if (input.type !== 'keyDown') return
   const ctrl = input.control || input.meta
   if (ctrl && /^[0-4]$/.test(input.key)) {
     const n = Number(input.key)
-    focar(n === 0 ? null : (contas.lista[n - 1]?.id ?? foco))
+    focar(n === 0 ? null : (contas.visiveis[n - 1]?.id ?? foco))
   } else if (input.key === 'F5') {
     const alvo = foco ?? contas.lista.find((c) => c.ligada)?.id
     if (alvo) visoes.recarregar(alvo, ctrl)
@@ -365,8 +428,44 @@ function menuConta(id: ContaId): void {
     contas.atualizar(id, { zoom: z })
     visoes.definirZoom(id, z)
   }
+  const grupo = (g: string | null) => {
+    contas.moverParaGrupo(id, g)
+    notificar()
+  }
   Menu.buildFromTemplate([
     { label: foco === id ? 'Voltar para a grade' : 'Focar', click: () => focar(foco === id ? null : id) },
+    {
+      label: 'Deixar maior que as outras',
+      type: 'checkbox',
+      checked: contas.destaque === id,
+      click: () => definirDestaque(contas.destaque === id ? null : id),
+    },
+    {
+      label: 'Modo resumo (só os números, sem desenhar o jogo)',
+      type: 'checkbox',
+      checked: !!c.resumo,
+      click: () => definirResumo(id, !c.resumo),
+    },
+    {
+      label: 'Grupo',
+      submenu: [
+        { label: 'Sem grupo', type: 'radio' as const, checked: !c.grupo, click: () => grupo(null) },
+        ...contas.grupos.map((g) => ({
+          label: g.nome,
+          type: 'radio' as const,
+          checked: c.grupo === g.id,
+          click: () => grupo(g.id),
+        })),
+        { type: 'separator' as const },
+        {
+          label: 'Novo grupo com esta conta',
+          click: () => {
+            const g = contas.criarGrupo()
+            if (g) grupo(g.id)
+          },
+        },
+      ],
+    },
     { type: 'separator' },
     { label: 'Recarregar', enabled: c.ligada, click: () => visoes.recarregar(id) },
     { label: 'Recarregar sem cache', enabled: c.ligada, click: () => visoes.recarregar(id, true) },
@@ -491,6 +590,39 @@ function registrarIpc(): void {
     if (['auto', 'lado-a-lado', 'empilhadas', 'grade'].includes(layout)) contas.definirLayout(layout)
     notificar()
   })
+  ipcMain.on('menu-opcoes', () => Menu.buildFromTemplate(itensOpcoes()).popup({ window: janela }))
+  ipcMain.handle('destaque', (_e, id: unknown) => definirDestaque(ehIdConta(id) ? id : null))
+  ipcMain.handle('resumo', (_e, id: unknown, resumo: unknown) => {
+    if (ehIdConta(id)) definirResumo(id, !!resumo)
+  })
+  ipcMain.handle('grupo-criar', () => {
+    const g = contas.criarGrupo()
+    if (g) contas.ativarGrupo(g.id)
+    notificar()
+  })
+  ipcMain.handle('grupo-renomear', (_e, id: unknown, nome: unknown) => {
+    if (typeof id === 'string' && typeof nome === 'string') contas.renomearGrupo(id, nome)
+    notificar()
+  })
+  ipcMain.handle('grupo-ativar', (_e, id: unknown) => {
+    contas.ativarGrupo(typeof id === 'string' ? id : null)
+    if (foco && !contas.visiveis.some((c) => c.id === foco)) focar(null)
+    notificar()
+  })
+  ipcMain.on('grupo-remover', async (_e, id: unknown) => {
+    const g = contas.grupos.find((x) => x.id === id)
+    if (!g) return
+    const { response } = await dialog.showMessageBox(janela, {
+      type: 'question',
+      buttons: ['Cancelar', 'Remover grupo'],
+      defaultId: 0,
+      message: `Remover o grupo "${g.nome}"?`,
+      detail: 'As contas do grupo continuam no app, só ficam sem grupo.',
+    })
+    if (response !== 1) return
+    contas.removerGrupo(g.id)
+    notificar()
+  })
   ipcMain.handle('trocar', (_e, a: unknown, b: unknown) => {
     if (ehIdConta(a) && ehIdConta(b)) contas.trocarOrdem(a, b)
     notificar()
@@ -511,6 +643,7 @@ app.whenReady().then(() => {
   criarJanela()
   visoes = new Visoes(janela, notificar, aoTeclar)
   visoes.definirEconomia(contas.economia)
+  visoes.definirMemoriaReduzida(contas.memoria === 'reduzida')
   janela.webContents.on('before-input-event', aoTeclar)
   registrarIpc()
   criarBandeja()
@@ -520,4 +653,7 @@ app.whenReady().then(() => {
   setInterval(coletarMetricas, 2_000)
   setInterval(publicarPainel, 5_000)
   setInterval(vigiarSaude, 15_000)
+  setInterval(() => {
+    if (contas.memoria === 'reduzida') aliviarTodas()
+  }, INTERVALO_ALIVIO_MS)
 })
