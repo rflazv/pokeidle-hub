@@ -147,8 +147,7 @@ export class ServidorCelular {
     c.transmissao.t.parar()
     const conta = c.transmissao.conta
     c.transmissao = null
-    const outro = [...this.clientes].some((x) => x.transmissao?.conta === conta)
-    if (!outro) this.op.aoPararTransmissao(conta)
+    this.op.aoPararTransmissao(conta)
   }
 
   private enviarQuadro(ws: WebSocket, q: Quadro): void {

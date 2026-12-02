@@ -27,7 +27,7 @@ export class Visoes {
   private visoes = new Map<ContaId, Visao>()
   private foco: ContaId | null = null
   private economia: Economia = 'segura'
-  private assistidas = new Set<ContaId>()
+  private assistidas = new Map<ContaId, number>()
   private ultimasAreas: Partial<Record<ContaId, Retangulo>> = {}
   private janelaVisivel = true
 
@@ -173,9 +173,14 @@ export class Visoes {
 
   /** Conta sendo transmitida para o celular: precisa continuar anexada mesmo no modo máximo. */
   definirAssistida(id: ContaId, assistida: boolean): void {
-    if (assistida) this.assistidas.add(id)
+    const n = (this.assistidas.get(id) ?? 0) + (assistida ? 1 : -1)
+    if (n > 0) this.assistidas.set(id, n)
     else this.assistidas.delete(id)
     this.reposicionar()
+  }
+
+  assistida(id: ContaId): boolean {
+    return this.assistidas.has(id)
   }
 
   webContentsDe(id: ContaId): Electron.WebContents | null {

@@ -119,6 +119,7 @@ function estado(): EstadoApp {
         hunt: r?.hunt ?? null,
         moedasPorHora: r?.moedasPorHora ?? null,
         taxaEstimada: r?.taxaEstimada ?? true,
+        noCelular: visoes.assistida(c.id),
       }
     }),
     layout: contas.layout,
@@ -175,9 +176,13 @@ async function iniciarServidorCelular(): Promise<void> {
       const wc = visoes.webContentsDe(id)
       if (!wc) return null
       visoes.definirAssistida(id, true)
+      notificar()
       return new Transmissao(wc, perfil, largura, enviar)
     },
-    aoPararTransmissao: (id) => visoes.definirAssistida(id, false),
+    aoPararTransmissao: (id) => {
+      visoes.definirAssistida(id, false)
+      notificar()
+    },
     aoMudarConexoes: () => {
       notificar()
       publicarPainel()
