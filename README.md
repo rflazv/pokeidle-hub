@@ -10,7 +10,43 @@ App para Windows que mantém até **4 contas do [pokeidle.io](https://pokeidle.i
 
 ## Status
 
-**Fase de especificação.** Ainda não há código. Os documentos abaixo descrevem o que será construído, como e com quais ferramentas. Assim que forem aprovados, começa a implementação (ver [roadmap](docs/10-roadmap-e-riscos.md)).
+**Fase 1 (multilogin no PC) em andamento.** Já funciona:
+
+- 1 a 4 contas na mesma janela, cada uma com login isolado e salvo em disco;
+- layouts automático, lado a lado, empilhadas e grade 2×2, e foco em uma conta;
+- caçada continua com a janela minimizada ou escondida na bandeja;
+- menu de cada conta (recarregar, desligar, zoom, sair da conta, remover);
+- CPU e RAM por conta e no total;
+- recarga automática quando a página da conta trava ou cai (até 3 vezes por hora).
+
+Próximas fases no [roadmap](docs/10-roadmap-e-riscos.md).
+
+## Como rodar
+
+Requisitos: Windows 10/11, [Node.js](https://nodejs.org) 22 ou mais recente e [pnpm](https://pnpm.io) (`npm install -g pnpm`).
+
+```bash
+pnpm install
+pnpm dev          # abre o app em modo desenvolvimento
+pnpm test         # testes
+pnpm typecheck    # checagem de tipos
+pnpm dist:win     # gera o instalador e a versão portátil em dist/
+```
+
+Os dados ficam em `%APPDATA%\pokeidle-hub` (configuração e logins de cada conta).
+
+### Atalhos
+
+| Atalho | Ação |
+|--------|------|
+| `Ctrl+1` … `Ctrl+4` | Focar uma conta |
+| `Ctrl+0` | Voltar para a grade |
+| `F5` / `Ctrl+F5` | Recarregar a conta focada / sem cache |
+| `F11` | Tela cheia |
+
+Fechar a janela (X) esconde o app na bandeja do Windows e as contas continuam caçando. Para sair de verdade, use **Sair** no menu do ícone da bandeja.
+
+> Login com Google: o Google costuma bloquear login dentro de navegadores embutidos. Se isso acontecer, use usuário e senha ou o login com Discord.
 
 ## Especificação
 
