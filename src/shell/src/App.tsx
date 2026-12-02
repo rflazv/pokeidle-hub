@@ -1,24 +1,37 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ContaId, ContaView, EstadoApp, EstadoConta, Layout, Retangulo } from '../../compartilhado/tipos'
+import type { ContaId, ContaView, EstadoApp, EstadoConta, Layout, Retangulo, Situacao } from '../../compartilhado/tipos'
 import { MAX_CONTAS } from '../../compartilhado/tipos'
 import { calcularGrade } from './layout'
 
 const hub = window.hub
 
-const COR_ESTADO: Record<EstadoConta, string> = {
-  pronta: 'bg-emerald-500',
-  carregando: 'bg-amber-400',
-  recuperando: 'bg-amber-400',
-  'precisa-de-voce': 'bg-red-500',
-  desligada: 'bg-zinc-600',
+type Status = { cor: string; texto: string }
+
+const STATUS_PAGINA: Record<Exclude<EstadoConta, 'pronta'>, Status> = {
+  carregando: { cor: 'bg-amber-400', texto: 'carregando' },
+  recuperando: { cor: 'bg-amber-400', texto: 'recarregando' },
+  'precisa-de-voce': { cor: 'bg-red-500', texto: 'precisa de você' },
+  desligada: { cor: 'bg-zinc-600', texto: 'desligada' },
 }
 
-const TEXTO_ESTADO: Record<EstadoConta, string> = {
-  pronta: 'rodando',
-  carregando: 'carregando',
-  recuperando: 'recuperando',
-  'precisa-de-voce': 'precisa de você',
-  desligada: 'desligada',
+const STATUS_JOGO: Record<Situacao, Status> = {
+  'sem-dados': { cor: 'bg-amber-400', texto: 'abrindo' },
+  carregando: { cor: 'bg-amber-400', texto: 'carregando o jogo' },
+  login: { cor: 'bg-amber-400', texto: 'aguardando login' },
+  'outra-sessao': { cor: 'bg-red-500', texto: 'aberta em outro lugar' },
+  'sem-hunt': { cor: 'bg-sky-400', texto: 'sem hunt' },
+  cacando: { cor: 'bg-emerald-500', texto: 'caçando' },
+  parada: { cor: 'bg-red-500', texto: 'parada' },
+}
+
+function status(c: ContaView): Status {
+  return c.estado === 'pronta' ? STATUS_JOGO[c.situacao] : STATUS_PAGINA[c.estado]
+}
+
+function formatarMoedas(n: number): string {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace('.', ',')}M`
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1).replace('.', ',')}k`
+  return String(n)
 }
 
 const LAYOUTS: { valor: Layout; nome: string }[] = [
@@ -73,7 +86,7 @@ function BarraSuperior({ estado }: { estado: EstadoApp }) {
               estado.foco === c.id ? 'bg-zinc-700 text-white' : 'text-zinc-300 hover:bg-zinc-800'
             }`}
           >
-            <span className={`size-2 rounded-full ${COR_ESTADO[c.estado]}`} />
+            <span className={`size-2 rounded-full ${status(c).cor}`} />
             {c.apelido}
           </button>
         ))}
@@ -176,7 +189,7 @@ function CabecalhoConta({ conta }: { conta: ContaView }) {
         if (outra && outra !== conta.id) void hub.trocarOrdem(outra, conta.id)
       }}
     >
-      <span className={`size-2 shrink-0 rounded-full ${COR_ESTADO[conta.estado]}`} title={TEXTO_ESTADO[conta.estado]} />
+      <span className={`size-2 shrink-0 rounded-full ${status(conta).cor}`} title={status(conta).texto} />
       {editando ? (
         <input
           autoFocus
@@ -197,7 +210,15 @@ function CabecalhoConta({ conta }: { conta: ContaView }) {
           {conta.apelido}
         </span>
       )}
-      <span className="text-zinc-500">{TEXTO_ESTADO[conta.estado]}</span>
+      <span className="shrink-0 text-zinc-500">{status(conta).texto}</span>
+      {conta.nivel !== null && <span className="shrink-0 text-zinc-400">Nv {conta.nivel}</span>}
+      {conta.moedasPorHora !== null && (
+        <span className="shrink-0 text-amber-300" title={conta.taxaEstimada ? 'Estimativa com menos de 1 hora de dados' : 'Última hora'}>
+          {conta.taxaEstimada ? '~' : ''}
+          {formatarMoedas(conta.moedasPorHora)}/h
+        </span>
+      )}
+      {conta.hunt && <span className="truncate text-zinc-500">{conta.hunt}</span>}
       {conta.ligada && (
         <span className="ml-auto tabular-nums text-zinc-500">
           CPU {conta.cpu}% · {formatarRam(conta.ramMB)}

@@ -16,6 +16,8 @@ import { IDS_CONTA } from '../compartilhado/tipos'
 import { Contas, type Config } from './contas'
 import { Visoes } from './visoes'
 import { iconeBandeja } from './icone'
+import { Coletor } from './coletor'
+import type { Leitura } from '../compartilhado/leitura'
 
 // A caçada precisa continuar com a janela escondida ou coberta por outras.
 app.commandLine.appendSwitch('disable-background-timer-throttling')
@@ -53,14 +55,65 @@ let total = { cpu: 0, ramMB: 0 }
 
 const ehIdConta = (x: unknown): x is ContaId => IDS_CONTA.includes(x as ContaId)
 
+const PARADA_APOS_MS = 5 * 60_000
+const coletores = new Map<ContaId, Coletor>()
+
+function coletorDe(id: ContaId): Coletor {
+  let c = coletores.get(id)
+  if (!c) coletores.set(id, (c = new Coletor(PARADA_APOS_MS)))
+  return c
+}
+
+function leituraValida(l: unknown): l is Leitura {
+  if (!l || typeof l !== 'object') return false
+  const x = l as Record<string, unknown>
+  const numOuNulo = (v: unknown) => v === null || (typeof v === 'number' && Number.isFinite(v))
+  const txtOuNulo = (v: unknown) => v === null || (typeof v === 'string' && v.length <= 200)
+  return (
+    ['carregando', 'login', '2fa', 'outra-sessao', 'jogo'].includes(x.tela as string) &&
+    numOuNulo(x.nivel) &&
+    numOuNulo(x.moedas) &&
+    numOuNulo(x.xpPct) &&
+    txtOuNulo(x.nick) &&
+    txtOuNulo(x.hunt) &&
+    txtOuNulo(x.online)
+  )
+}
+
+/** Recarrega uma vez por episódio de conta parada; o limite por hora fica com as visões. */
+function vigiarSaude(): void {
+  const agora = Date.now()
+  for (const id of coletores.keys()) if (!contas.obter(id)?.ligada) coletores.delete(id)
+  for (const c of contas.lista) {
+    const col = coletores.get(c.id)
+    if (!col) continue
+    const r = col.resumo(agora)
+    if (r.nick && /^Conta \d$/.test(c.apelido)) contas.atualizar(c.id, { apelido: r.nick })
+    if (r.situacao === 'parada') {
+      col.reiniciarParada(agora)
+      visoes.recarregarPorSaude(c.id)
+    }
+  }
+}
+
 function estado(): EstadoApp {
+  const agora = Date.now()
   return {
-    contas: contas.lista.map((c) => ({
-      ...c,
-      estado: c.ligada ? visoes.estado(c.id) : 'desligada',
-      cpu: metricas.get(c.id)?.cpu ?? 0,
-      ramMB: metricas.get(c.id)?.ramMB ?? 0,
-    })),
+    contas: contas.lista.map((c) => {
+      const r = c.ligada ? coletorDe(c.id).resumo(agora) : null
+      return {
+        ...c,
+        estado: c.ligada ? visoes.estado(c.id) : 'desligada',
+        cpu: metricas.get(c.id)?.cpu ?? 0,
+        ramMB: metricas.get(c.id)?.ramMB ?? 0,
+        situacao: r?.situacao ?? 'sem-dados',
+        nick: r?.nick ?? null,
+        nivel: r?.nivel ?? null,
+        hunt: r?.hunt ?? null,
+        moedasPorHora: r?.moedasPorHora ?? null,
+        taxaEstimada: r?.taxaEstimada ?? true,
+      }
+    }),
     layout: contas.layout,
     foco,
     total,
@@ -264,6 +317,10 @@ function menuConta(id: ContaId): void {
 }
 
 function registrarIpc(): void {
+  ipcMain.on('leitura', (e, l: unknown) => {
+    const id = visoes.idDe(e.sender.id)
+    if (id && leituraValida(l)) coletorDe(id).registrar({ ...l, momento: Date.now() })
+  })
   ipcMain.on('menu-conta', (_e, id: unknown) => {
     if (ehIdConta(id)) menuConta(id)
   })
@@ -341,4 +398,5 @@ app.whenReady().then(() => {
   for (const c of contas.lista) if (c.ligada) visoes.ligar(c.id, c.zoom)
   atualizarBloqueio()
   setInterval(coletarMetricas, 2_000)
+  setInterval(vigiarSaude, 15_000)
 })
