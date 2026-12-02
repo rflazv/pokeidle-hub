@@ -30,6 +30,7 @@ export interface ContaView extends Conta {
   hunt: string | null
   moedasPorHora: number | null
   taxaEstimada: boolean
+  noCelular: boolean
 }
 
 export type Economia = 'segura' | 'maxima'

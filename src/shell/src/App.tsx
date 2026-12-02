@@ -224,6 +224,11 @@ function CabecalhoConta({ conta }: { conta: ContaView }) {
         </span>
       )}
       {conta.hunt && <span className="truncate text-zinc-500">{conta.hunt}</span>}
+      {conta.noCelular && (
+        <span className="shrink-0 rounded bg-sky-500/15 px-1.5 text-sky-300" title="Esta conta está aberta no celular">
+          no celular
+        </span>
+      )}
       {conta.ligada && (
         <span className="ml-auto tabular-nums text-zinc-500">
           CPU {conta.cpu}% · {formatarRam(conta.ramMB)}
