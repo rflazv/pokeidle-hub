@@ -28,6 +28,7 @@ describe('Contas', () => {
     const conta = (id: string) => ({ id, apelido: id, ligada: true, zoom: 1 }) as never
     const c = nova({
       layout: 'grade',
+      economia: 'segura',
       contas: [conta('conta1'), conta('conta1'), conta('conta2'), conta('conta3'), conta('conta4'), conta('conta5')],
     })
     expect(c.lista.map((x) => x.id)).toEqual(['conta1', 'conta2', 'conta3', 'conta4'])

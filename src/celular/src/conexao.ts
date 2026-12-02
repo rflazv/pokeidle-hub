@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MsgCliente, MsgServidor, Painel, RespostaPareamento } from '../../compartilhado/remoto'
 
 const CHAVE_TOKEN = 'pokeidle-hub-token'
@@ -28,6 +28,7 @@ export function useConexao(token: string | null) {
   const [painel, setPainel] = useState<Painel | null>(null)
   const [recebidoEm, setRecebidoEm] = useState(0)
   const wsRef = useRef<WebSocket | null>(null)
+  const ouvinteQuadro = useRef<((dados: ArrayBuffer) => void) | null>(null)
 
   useEffect(() => {
     if (!token) return
@@ -40,8 +41,13 @@ export function useConexao(token: string | null) {
       if (encerrado || wsRef.current) return
       const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`)
       wsRef.current = ws
+      ws.binaryType = 'arraybuffer'
       ws.onopen = () => ws.send(JSON.stringify({ tipo: 'auth', token } satisfies MsgCliente))
       ws.onmessage = (e) => {
+        if (e.data instanceof ArrayBuffer) {
+          ouvinteQuadro.current?.(e.data)
+          return
+        }
         const msg = JSON.parse(e.data as string) as MsgServidor
         if (msg.tipo === 'auth-ok') {
           espera = 1_000
@@ -87,9 +93,13 @@ export function useConexao(token: string | null) {
     }
   }, [token])
 
-  const enviar = (msg: MsgCliente) => {
+  const enviar = useCallback((msg: MsgCliente) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify(msg))
-  }
+  }, [])
 
-  return { status, painel, recebidoEm, enviar }
+  const aoReceberQuadro = useCallback((cb: ((dados: ArrayBuffer) => void) | null) => {
+    ouvinteQuadro.current = cb
+  }, [])
+
+  return { status, painel, recebidoEm, enviar, aoReceberQuadro }
 }

@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { BrowserWindow, WebContentsView, session, shell, type Session } from 'electron'
-import type { ContaId, EstadoConta, Retangulo } from '../compartilhado/tipos'
+import type { ContaId, Economia, EstadoConta, Retangulo } from '../compartilhado/tipos'
 import { URL_JOGO, linkExterno, navegacaoPermitida, requisicaoBloqueada } from './seguranca'
 
 const MAX_RECARGAS_POR_HORA = 3
@@ -26,6 +26,10 @@ function prepararSessao(ses: Session): void {
 export class Visoes {
   private visoes = new Map<ContaId, Visao>()
   private foco: ContaId | null = null
+  private economia: Economia = 'segura'
+  private assistidas = new Set<ContaId>()
+  private ultimasAreas: Partial<Record<ContaId, Retangulo>> = {}
+  private janelaVisivel = true
 
   constructor(
     private readonly janela: BrowserWindow,
@@ -68,6 +72,7 @@ export class Visoes {
         spellcheck: false,
       },
     })
+    view.setBounds({ x: 0, y: 0, width: 1280, height: 800 })
     const v: Visao = { view, anexada: false, estado: 'carregando', recargas: [] }
     this.visoes.set(id, v)
     const wc = view.webContents
@@ -101,6 +106,7 @@ export class Visoes {
 
     this.aplicarSom(id)
     void wc.loadURL(URL_JOGO)
+    this.reposicionar()
   }
 
   desligar(id: ContaId): void {
@@ -137,21 +143,55 @@ export class Visoes {
     else this.janela.webContents.focus()
   }
 
-  /** Anexa à janela só as contas que têm área na tela; as outras continuam rodando sem desenhar. */
+  /**
+   * Contas fora da tela ficam anexadas e invisíveis no modo seguro: o jogo continua rodando
+   * igual a uma aba visível, mas nada é desenhado. No modo máximo são destacadas da janela,
+   * o que para o requestAnimationFrame e pode parar a caçada se o jogo depender dele.
+   */
   posicionar(areas: Partial<Record<ContaId, Retangulo>>, janelaVisivel: boolean): void {
+    this.ultimasAreas = areas
+    this.janelaVisivel = janelaVisivel
     for (const [id, v] of this.visoes) {
       const area = areas[id]
       if (janelaVisivel && area && area.width > 0 && area.height > 0) {
-        if (!v.anexada) {
-          this.janela.contentView.addChildView(v.view)
-          v.anexada = true
-          v.view.webContents.setImageAnimationPolicy('animate')
-        }
+        this.anexar(v)
         v.view.setBounds(arredondar(area))
+        v.view.setVisible(true)
+      } else if (this.economia === 'segura' || this.assistidas.has(id)) {
+        this.anexar(v)
+        v.view.setVisible(false)
       } else {
         this.desanexar(v)
       }
     }
+  }
+
+  definirEconomia(modo: Economia): void {
+    this.economia = modo
+    this.reposicionar()
+  }
+
+  /** Conta sendo transmitida para o celular: precisa continuar anexada mesmo no modo máximo. */
+  definirAssistida(id: ContaId, assistida: boolean): void {
+    if (assistida) this.assistidas.add(id)
+    else this.assistidas.delete(id)
+    this.reposicionar()
+  }
+
+  webContentsDe(id: ContaId): Electron.WebContents | null {
+    const wc = this.visoes.get(id)?.view.webContents
+    return wc && !wc.isDestroyed() ? wc : null
+  }
+
+  private reposicionar(): void {
+    this.posicionar(this.ultimasAreas, this.janelaVisivel)
+  }
+
+  private anexar(v: Visao): void {
+    if (v.anexada) return
+    this.janela.contentView.addChildView(v.view)
+    v.anexada = true
+    v.view.webContents.setImageAnimationPolicy('animate')
   }
 
   private desanexar(v: Visao): void {

@@ -35,8 +35,8 @@ A estratégia é: **lógica sempre ligada, desenho só sob demanda, contas desli
 
 - `backgroundThrottling: false` em cada conta: o Chromium não segura timers nem pausa a página quando ela some da tela. A Page Visibility API continua dizendo "visível" para o jogo.
 - Opções de linha de comando do Chromium que impedem que a página seja tratada como fundo: `disable-background-timer-throttling`, `disable-renderer-backgrounding` e `disable-backgrounding-occluded-windows`.
-- Quando a conta não aparece na janela, sua `WebContentsView` é **removida da árvore de views**. Sem estar na tela, o compositor não gera quadros, e a GPU fica livre.
-- **A validar no experimento S1** (ver [roadmap](10-roadmap-e-riscos.md#fase-0--experimentos-técnicos)): se o laço do jogo depender de `requestAnimationFrame`, uma página fora da tela pode parar de rodar a lógica. Se isso acontecer, o plano B é manter a view anexada fora da área visível, com 1×1 pixel, e comparar o custo das duas opções.
+- Quando a conta não aparece na janela, ela fica **anexada e invisível** (`setVisible(false)`) no modo seguro, que é o padrão: o jogo roda igual a uma aba visível e nada é enviado para a tela.
+- O modo **economia máxima** remove a view da janela. O [experimento S1](experimentos.md) mostrou que isso reduz o `requestAnimationFrame` para cerca de 0,3 por segundo; se o laço do jogo depender dele, a caçada para. Por isso o modo é opcional e precisa ser validado com uma conta real.
 
 ### 2. Não adicionar peso por cima
 
@@ -58,7 +58,7 @@ A estratégia é: **lógica sempre ligada, desenho só sob demanda, contas desli
 ### 4. Celular
 
 - **Nada é capturado sem alguém olhando.** A captura liga quando a PWA pede e desliga quando o celular sai da tela, bloqueia ou some.
-- **Controle de fluxo:** o Chromium só envia o próximo quadro depois da confirmação do anterior (`Page.screencastFrameAck`), e a PWA só confirma depois de desenhar. Rede lenta significa menos quadros, nunca fila acumulada.
+- **Controle de fluxo:** o PC só tira a próxima captura (`Page.captureScreenshot`) depois que o celular confirma ter desenhado a anterior. Rede lenta significa menos quadros, nunca fila acumulada. O `Page.startScreencast` previsto antes não gera quadros com a conta invisível ([experimentos](experimentos.md)).
 - **Perfis de captura:**
 
 | Perfil | Uso | Largura máx. | fps máx. | Qualidade JPEG |

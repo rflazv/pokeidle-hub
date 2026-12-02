@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { COR_TOM, formatarMoedas, formatarRam, statusDe } from '../../compartilhado/apresentacao'
 import type { Painel, PainelConta } from '../../compartilhado/remoto'
+import type { ContaId } from '../../compartilhado/tipos'
+import { TelaConta } from './TelaConta'
 import { lerToken, parear, useConexao, type StatusConexao } from './conexao'
 
 const ATRASO_DADOS_VELHOS_MS = 20_000
@@ -98,8 +100,9 @@ function TelaParear({ aoParear }: { aoParear: () => void }) {
 }
 
 function TelaPainel({ token, aoSair }: { token: string; aoSair: () => void }) {
-  const { status, painel, recebidoEm, enviar } = useConexao(token)
+  const { status, painel, recebidoEm, enviar, aoReceberQuadro } = useConexao(token)
   const [agora, setAgora] = useState(Date.now())
+  const [aberta, setAberta] = useState<ContaId | null>(null)
 
   useEffect(() => {
     const t = setInterval(() => setAgora(Date.now()), 1_000)
@@ -111,6 +114,18 @@ function TelaPainel({ token, aoSair }: { token: string; aoSair: () => void }) {
   }, [status, aoSair])
 
   const velho = painel !== null && agora - recebidoEm > ATRASO_DADOS_VELHOS_MS
+
+  if (aberta) {
+    return (
+      <TelaConta
+        conta={painel?.contas.find((c) => c.id === aberta)}
+        status={status}
+        enviar={enviar}
+        aoReceberQuadro={aoReceberQuadro}
+        aoVoltar={() => setAberta(null)}
+      />
+    )
+  }
 
   return (
     <main className="mx-auto flex max-w-md flex-col gap-3 px-4 pb-10 pt-4">
@@ -130,6 +145,7 @@ function TelaPainel({ token, aoSair }: { token: string; aoSair: () => void }) {
               <CartaoConta
                 key={c.id}
                 conta={c}
+                aoAbrir={() => setAberta(c.id)}
                 aoRecarregar={() => {
                   if (confirm(`Recarregar "${c.apelido}"?`)) enviar({ tipo: 'recarregar', conta: c.id })
                 }}
@@ -202,7 +218,15 @@ function Numero({ rotulo, valor, destaque, pequeno }: { rotulo: string; valor: s
   )
 }
 
-function CartaoConta({ conta, aoRecarregar }: { conta: PainelConta; aoRecarregar: () => void }) {
+function CartaoConta({
+  conta,
+  aoAbrir,
+  aoRecarregar,
+}: {
+  conta: PainelConta
+  aoAbrir: () => void
+  aoRecarregar: () => void
+}) {
   const st = statusDe(conta)
   return (
     <article className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
@@ -226,12 +250,20 @@ function CartaoConta({ conta, aoRecarregar }: { conta: PainelConta; aoRecarregar
               CPU {conta.cpu}% · {formatarRam(conta.ramMB)}
             </dd>
           </dl>
-          <button
-            onClick={aoRecarregar}
-            className="mt-3 w-full rounded-lg border border-zinc-700 py-2 text-sm text-zinc-200 active:bg-zinc-800"
-          >
-            Recarregar conta
-          </button>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button
+              onClick={aoAbrir}
+              className="rounded-lg bg-emerald-600 py-2 text-sm font-medium text-white active:bg-emerald-700"
+            >
+              Abrir tela
+            </button>
+            <button
+              onClick={aoRecarregar}
+              className="rounded-lg border border-zinc-700 py-2 text-sm text-zinc-200 active:bg-zinc-800"
+            >
+              Recarregar
+            </button>
+          </div>
         </>
       )}
     </article>

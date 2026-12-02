@@ -32,6 +32,8 @@ export interface ContaView extends Conta {
   taxaEstimada: boolean
 }
 
+export type Economia = 'segura' | 'maxima'
+
 export type Layout = 'auto' | 'lado-a-lado' | 'empilhadas' | 'grade'
 
 export interface Retangulo {

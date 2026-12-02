@@ -11,7 +11,7 @@ import {
   powerSaveBlocker,
   shell,
 } from 'electron'
-import type { AparelhoView, ContaId, EstadoApp, InfoPareamento, Layout, Retangulo } from '../compartilhado/tipos'
+import type { AparelhoView, ContaId, Economia, EstadoApp, InfoPareamento, Layout, Retangulo } from '../compartilhado/tipos'
 import { IDS_CONTA } from '../compartilhado/tipos'
 import { Contas, type Config } from './contas'
 import { Visoes } from './visoes'
@@ -21,6 +21,7 @@ import type { Leitura } from '../compartilhado/leitura'
 import { PORTA_CELULAR, type Painel } from '../compartilhado/remoto'
 import { Pareamento, type Aparelho } from './pareamento'
 import { ServidorCelular } from './remoto'
+import { Transmissao } from './captura'
 import { ipsDoPc } from './rede'
 import QRCode from 'qrcode'
 
@@ -170,6 +171,13 @@ async function iniciarServidorCelular(): Promise<void> {
     raizArquivos: join(__dirname, '../renderer'),
     pareamento,
     aoRecarregar: (id) => visoes.recarregar(id),
+    transmitir: (id, perfil, largura, enviar) => {
+      const wc = visoes.webContentsDe(id)
+      if (!wc) return null
+      visoes.definirAssistida(id, true)
+      return new Transmissao(wc, perfil, largura, enviar)
+    },
+    aoPararTransmissao: (id) => visoes.definirAssistida(id, false),
     aoMudarConexoes: () => {
       notificar()
       publicarPainel()
@@ -254,38 +262,65 @@ function criarJanela(): void {
   else void janela.loadFile(join(__dirname, '../renderer/shell/index.html'))
 }
 
-function criarBandeja(): void {
-  tray = new Tray(nativeImage.createFromBuffer(iconeBandeja(), { width: 16, height: 16 }))
-  tray.setToolTip('PokeIdle Hub')
+function menuBandeja(): Menu {
   const mostrar = () => {
     janela.show()
     janela.focus()
   }
-  tray.on('click', mostrar)
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: 'Abrir', click: mostrar },
-      {
-        label: 'Desligar todas as contas',
-        click: () => {
-          for (const c of contas.lista) {
-            contas.atualizar(c.id, { ligada: false })
-            visoes.desligar(c.id)
-          }
-          atualizarBloqueio()
-          notificar()
+  const economia = (modo: Economia) => {
+    contas.definirEconomia(modo)
+    visoes.definirEconomia(modo)
+    tray?.setContextMenu(menuBandeja())
+  }
+  return Menu.buildFromTemplate([
+    { label: 'Abrir', click: mostrar },
+    {
+      label: 'Contas fora da tela',
+      submenu: [
+        {
+          label: 'Modo seguro: o jogo roda igual, sem desenhar na tela',
+          type: 'radio',
+          checked: contas.economia === 'segura',
+          click: () => economia('segura'),
         },
-      },
-      { type: 'separator' },
-      {
-        label: 'Sair',
-        click: () => {
-          saindo = true
-          app.quit()
+        {
+          label: 'Economia máxima: pausa as animações (teste se a caçada continua)',
+          type: 'radio',
+          checked: contas.economia === 'maxima',
+          click: () => economia('maxima'),
         },
+      ],
+    },
+    {
+      label: 'Desligar todas as contas',
+      click: () => {
+        for (const c of contas.lista) {
+          contas.atualizar(c.id, { ligada: false })
+          visoes.desligar(c.id)
+        }
+        atualizarBloqueio()
+        notificar()
       },
-    ]),
-  )
+    },
+    { type: 'separator' },
+    {
+      label: 'Sair',
+      click: () => {
+        saindo = true
+        app.quit()
+      },
+    },
+  ])
+}
+
+function criarBandeja(): void {
+  tray = new Tray(nativeImage.createFromBuffer(iconeBandeja(), { width: 16, height: 16 }))
+  tray.setToolTip('PokeIdle Hub')
+  tray.on('click', () => {
+    janela.show()
+    janela.focus()
+  })
+  tray.setContextMenu(menuBandeja())
 }
 
 function focar(id: ContaId | null): void {
@@ -470,6 +505,7 @@ app.whenReady().then(() => {
   contas = new Contas(lerJson<Config>('config.json'), (c) => salvarJson('config.json', c))
   criarJanela()
   visoes = new Visoes(janela, notificar, aoTeclar)
+  visoes.definirEconomia(contas.economia)
   janela.webContents.on('before-input-event', aoTeclar)
   registrarIpc()
   criarBandeja()

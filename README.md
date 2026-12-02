@@ -10,12 +10,20 @@ App para Windows que mantém até **4 contas do [pokeidle.io](https://pokeidle.i
 
 ## Status
 
-Fases 1 a 3 implementadas. Já funciona:
+Fases 1 a 4 implementadas. Já funciona:
 
 - **PC:** 1 a 4 contas na mesma janela, cada uma com login isolado e salvo em disco; layouts automático, lado a lado, empilhadas e grade 2×2; foco em uma conta; bandeja do Windows; menu de cada conta (recarregar, desligar, zoom, sair da conta, remover); CPU e RAM por conta.
 - **Segundo plano:** a caçada continua com a janela minimizada ou na bandeja; contas fora da tela não são desenhadas.
 - **Saúde:** o app lê nick, nível, moedas e hunt da tela de cada conta, mostra se ela está caçando, parada, aguardando login ou aberta em outro lugar, e recarrega sozinho uma conta parada há 5 minutos (até 3 vezes por hora).
 - **Celular (rede de casa):** painel no iPhone com a situação de cada conta, moedas por hora, consumo do PC e botão para recarregar uma conta.
+- **Jogar pelo celular:** "Abrir tela" mostra a conta no iPhone (até 12 quadros por segundo, ou 5 no modo economia), mesmo com o PC minimizado ou na bandeja. Toque vira clique, arrastar rola a página e o botão Teclado digita no jogo. No PC continua tudo nativo, sem compressão.
+
+### Contas fora da tela
+
+No menu do ícone da bandeja, em **Contas fora da tela**:
+
+- **Modo seguro (padrão):** a conta continua rodando igual a uma aba visível, só não é desenhada na tela.
+- **Economia máxima:** pausa as animações da conta escondida e gasta menos. Teste com uma conta: se o app mostrar a conta como **parada** depois de alguns minutos escondida, volte para o modo seguro. Detalhes em [experimentos](docs/experimentos.md).
 
 ### Conectar o iPhone
 
