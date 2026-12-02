@@ -10,14 +10,21 @@ App para Windows que mantém até **4 contas do [pokeidle.io](https://pokeidle.i
 
 ## Status
 
-**Fase 1 (multilogin no PC) em andamento.** Já funciona:
+Fases 1 a 3 implementadas. Já funciona:
 
-- 1 a 4 contas na mesma janela, cada uma com login isolado e salvo em disco;
-- layouts automático, lado a lado, empilhadas e grade 2×2, e foco em uma conta;
-- caçada continua com a janela minimizada ou escondida na bandeja;
-- menu de cada conta (recarregar, desligar, zoom, sair da conta, remover);
-- CPU e RAM por conta e no total;
-- recarga automática quando a página da conta trava ou cai (até 3 vezes por hora).
+- **PC:** 1 a 4 contas na mesma janela, cada uma com login isolado e salvo em disco; layouts automático, lado a lado, empilhadas e grade 2×2; foco em uma conta; bandeja do Windows; menu de cada conta (recarregar, desligar, zoom, sair da conta, remover); CPU e RAM por conta.
+- **Segundo plano:** a caçada continua com a janela minimizada ou na bandeja; contas fora da tela não são desenhadas.
+- **Saúde:** o app lê nick, nível, moedas e hunt da tela de cada conta, mostra se ela está caçando, parada, aguardando login ou aberta em outro lugar, e recarrega sozinho uma conta parada há 5 minutos (até 3 vezes por hora).
+- **Celular (rede de casa):** painel no iPhone com a situação de cada conta, moedas por hora, consumo do PC e botão para recarregar uma conta.
+
+### Conectar o iPhone
+
+1. No PC, clique em **Celular** na barra de cima.
+2. Na primeira vez, o Windows pergunta se o app pode usar a rede: permita em **redes privadas**.
+3. Leia o QR code com a câmera do iPhone, ou abra o endereço mostrado no Safari e digite o código de 6 letras.
+4. No Safari, toque em **Compartilhar → Adicionar à Tela de Início**. O app instalado pede um código novo uma vez (o iOS separa os dados do Safari e do app instalado).
+
+O celular precisa estar no mesmo Wi-Fi do PC. Aparelhos podem ser desconectados na mesma janela do PC.
 
 Próximas fases no [roadmap](docs/10-roadmap-e-riscos.md).
 
