@@ -1,0 +1,57 @@
+export const MAX_CONTAS = 4
+
+export type ContaId = 'conta1' | 'conta2' | 'conta3' | 'conta4'
+
+export const IDS_CONTA: readonly ContaId[] = ['conta1', 'conta2', 'conta3', 'conta4']
+
+export type EstadoConta =
+  | 'desligada'
+  | 'carregando'
+  | 'pronta'
+  | 'recuperando'
+  | 'precisa-de-voce'
+
+export interface Conta {
+  id: ContaId
+  apelido: string
+  ligada: boolean
+  zoom: number
+}
+
+export interface ContaView extends Conta {
+  estado: EstadoConta
+  cpu: number
+  ramMB: number
+}
+
+export type Layout = 'auto' | 'lado-a-lado' | 'empilhadas' | 'grade'
+
+export interface Retangulo {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface EstadoApp {
+  contas: ContaView[]
+  layout: Layout
+  foco: ContaId | null
+  total: { cpu: number; ramMB: number }
+}
+
+export interface ApiShell {
+  estado(): Promise<EstadoApp>
+  aoMudar(cb: (estado: EstadoApp) => void): () => void
+  informarAreas(areas: Partial<Record<ContaId, Retangulo>>): void
+  adicionarConta(): Promise<void>
+  removerConta(id: ContaId): Promise<void>
+  ligar(id: ContaId, ligada: boolean): Promise<void>
+  renomear(id: ContaId, apelido: string): Promise<void>
+  recarregar(id: ContaId, semCache?: boolean): Promise<void>
+  sair(id: ContaId): Promise<void>
+  focar(id: ContaId | null): Promise<void>
+  definirLayout(layout: Layout): Promise<void>
+  trocarOrdem(a: ContaId, b: ContaId): Promise<void>
+  abrirMenu(id: ContaId): void
+}
