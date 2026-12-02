@@ -1,37 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ContaId, ContaView, EstadoApp, EstadoConta, Layout, Retangulo, Situacao } from '../../compartilhado/tipos'
+import type { ContaId, ContaView, EstadoApp, Layout, Retangulo } from '../../compartilhado/tipos'
+import { COR_TOM, formatarMoedas, formatarRam, statusDe } from '../../compartilhado/apresentacao'
 import { MAX_CONTAS } from '../../compartilhado/tipos'
 import { calcularGrade } from './layout'
+import { JanelaPareamento } from './Pareamento'
 
 const hub = window.hub
 
-type Status = { cor: string; texto: string }
-
-const STATUS_PAGINA: Record<Exclude<EstadoConta, 'pronta'>, Status> = {
-  carregando: { cor: 'bg-amber-400', texto: 'carregando' },
-  recuperando: { cor: 'bg-amber-400', texto: 'recarregando' },
-  'precisa-de-voce': { cor: 'bg-red-500', texto: 'precisa de você' },
-  desligada: { cor: 'bg-zinc-600', texto: 'desligada' },
-}
-
-const STATUS_JOGO: Record<Situacao, Status> = {
-  'sem-dados': { cor: 'bg-amber-400', texto: 'abrindo' },
-  carregando: { cor: 'bg-amber-400', texto: 'carregando o jogo' },
-  login: { cor: 'bg-amber-400', texto: 'aguardando login' },
-  'outra-sessao': { cor: 'bg-red-500', texto: 'aberta em outro lugar' },
-  'sem-hunt': { cor: 'bg-sky-400', texto: 'sem hunt' },
-  cacando: { cor: 'bg-emerald-500', texto: 'caçando' },
-  parada: { cor: 'bg-red-500', texto: 'parada' },
-}
-
-function status(c: ContaView): Status {
-  return c.estado === 'pronta' ? STATUS_JOGO[c.situacao] : STATUS_PAGINA[c.estado]
-}
-
-function formatarMoedas(n: number): string {
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace('.', ',')}M`
-  if (n >= 1e3) return `${(n / 1e3).toFixed(1).replace('.', ',')}k`
-  return String(n)
+const status = (c: ContaView) => {
+  const st = statusDe(c)
+  return { cor: COR_TOM[st.tom], texto: st.texto }
 }
 
 const LAYOUTS: { valor: Layout; nome: string }[] = [
@@ -43,6 +21,7 @@ const LAYOUTS: { valor: Layout; nome: string }[] = [
 
 export function App() {
   const [estado, setEstado] = useState<EstadoApp | null>(null)
+  const [pareando, setPareando] = useState(false)
 
   useEffect(() => {
     void hub.estado().then(setEstado)
@@ -58,21 +37,27 @@ export function App() {
   const porId = new Map(estado.contas.map((c) => [c.id, c]))
 
   return (
-    <div className="flex h-full flex-col">
-      <BarraSuperior estado={estado} />
+    <div className="relative flex h-full flex-col">
+      <BarraSuperior estado={estado} aoAbrirCelular={() => setPareando(true)} />
       {estado.contas.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 text-zinc-400">
           <p>Nenhuma conta. Adicione até {MAX_CONTAS} contas do pokeidle.io.</p>
           <Botao onClick={() => void hub.adicionarConta()}>Adicionar conta</Botao>
         </div>
       ) : (
-        <Grade colunas={grade.colunas} linhas={grade.linhas} contas={grade.contas.map((id) => porId.get(id)!)} />
+        <Grade
+          colunas={grade.colunas}
+          linhas={grade.linhas}
+          contas={grade.contas.map((id) => porId.get(id)!)}
+          oculta={pareando}
+        />
       )}
+      {pareando && <JanelaPareamento erroServidor={estado.celular.erro} aoFechar={() => setPareando(false)} />}
     </div>
   )
 }
 
-function BarraSuperior({ estado }: { estado: EstadoApp }) {
+function BarraSuperior({ estado, aoAbrirCelular }: { estado: EstadoApp; aoAbrirCelular: () => void }) {
   return (
     <header className="flex h-11 shrink-0 items-center gap-2 border-b border-zinc-800 bg-zinc-950 px-3 text-sm">
       <span className="mr-2 font-semibold text-zinc-100">PokeIdle Hub</span>
@@ -113,6 +98,14 @@ function BarraSuperior({ estado }: { estado: EstadoApp }) {
             </option>
           ))}
         </select>
+        <button
+          onClick={aoAbrirCelular}
+          className="flex items-center gap-1.5 rounded px-2 py-1 text-zinc-300 hover:bg-zinc-800 hover:text-white"
+          title="Conectar e ver celulares"
+        >
+          <span className={`size-2 rounded-full ${estado.celular.erro ? 'bg-red-500' : estado.celular.conectados > 0 ? 'bg-emerald-500' : 'bg-zinc-600'}`} />
+          Celular{estado.celular.conectados > 0 ? ` (${estado.celular.conectados})` : ''}
+        </button>
         <span title="Consumo total do app (todos os processos)">
           CPU {estado.total.cpu}% · RAM {formatarRam(estado.total.ramMB)}
         </span>
@@ -121,13 +114,25 @@ function BarraSuperior({ estado }: { estado: EstadoApp }) {
   )
 }
 
-function Grade({ colunas, linhas, contas }: { colunas: number; linhas: number; contas: ContaView[] }) {
+function Grade({
+  colunas,
+  linhas,
+  contas,
+  oculta,
+}: {
+  colunas: number
+  linhas: number
+  contas: ContaView[]
+  oculta: boolean
+}) {
   const refs = useRef(new Map<ContaId, HTMLDivElement>())
   const chave = contas.map((c) => `${c.id}:${c.ligada}`).join(',')
 
   useLayoutEffect(() => {
     const informar = () => {
       const areas: Partial<Record<ContaId, Retangulo>> = {}
+      // Com um diálogo aberto, as contas saem da janela para não cobrirem o diálogo.
+      if (oculta) return hub.informarAreas(areas)
       for (const c of contas) {
         const el = refs.current.get(c.id)
         if (!el || !c.ligada) continue
@@ -145,7 +150,7 @@ function Grade({ colunas, linhas, contas }: { colunas: number; linhas: number; c
       window.removeEventListener('resize', informar)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chave, colunas, linhas])
+  }, [chave, colunas, linhas, oculta])
 
   return (
     <main
@@ -242,8 +247,4 @@ function Botao(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
       className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500 focus-visible:outline-2 focus-visible:outline-emerald-300"
     />
   )
-}
-
-function formatarRam(mb: number): string {
-  return mb >= 1024 ? `${(mb / 1024).toFixed(1).replace('.', ',')} GB` : `${mb} MB`
 }

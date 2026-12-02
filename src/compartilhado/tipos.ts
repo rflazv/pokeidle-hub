@@ -46,6 +46,20 @@ export interface EstadoApp {
   layout: Layout
   foco: ContaId | null
   total: { cpu: number; ramMB: number }
+  celular: { conectados: number; erro: string | null }
+}
+
+export interface InfoPareamento {
+  codigo: string
+  expira: number
+  enderecos: string[]
+  qr: string | null
+}
+
+export interface AparelhoView {
+  id: string
+  nome: string
+  ultimoAcesso: number
 }
 
 export interface ApiShell {
@@ -62,4 +76,8 @@ export interface ApiShell {
   definirLayout(layout: Layout): Promise<void>
   trocarOrdem(a: ContaId, b: ContaId): Promise<void>
   abrirMenu(id: ContaId): void
+  abrirPareamento(): Promise<InfoPareamento>
+  fecharPareamento(): void
+  aparelhos(): Promise<AparelhoView[]>
+  revogarAparelho(id: string): Promise<void>
 }

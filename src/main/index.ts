@@ -11,13 +11,18 @@ import {
   powerSaveBlocker,
   shell,
 } from 'electron'
-import type { ContaId, EstadoApp, Layout, Retangulo } from '../compartilhado/tipos'
+import type { AparelhoView, ContaId, EstadoApp, InfoPareamento, Layout, Retangulo } from '../compartilhado/tipos'
 import { IDS_CONTA } from '../compartilhado/tipos'
 import { Contas, type Config } from './contas'
 import { Visoes } from './visoes'
 import { iconeBandeja } from './icone'
 import { Coletor } from './coletor'
 import type { Leitura } from '../compartilhado/leitura'
+import { PORTA_CELULAR, type Painel } from '../compartilhado/remoto'
+import { Pareamento, type Aparelho } from './pareamento'
+import { ServidorCelular } from './remoto'
+import { ipsDoPc } from './rede'
+import QRCode from 'qrcode'
 
 // A caçada precisa continuar com a janela escondida ou coberta por outras.
 app.commandLine.appendSwitch('disable-background-timer-throttling')
@@ -26,20 +31,18 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
-const arquivoConfig = () => join(app.getPath('userData'), 'config.json')
-
-function lerConfig(): Config | null {
+function lerJson<T>(arquivo: string): T | null {
   try {
-    return JSON.parse(readFileSync(arquivoConfig(), 'utf8')) as Config
+    return JSON.parse(readFileSync(join(app.getPath('userData'), arquivo), 'utf8')) as T
   } catch {
     return null
   }
 }
 
-function salvarConfig(c: Config): void {
+function salvarJson(arquivo: string, dados: unknown): void {
   const dir = app.getPath('userData')
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
-  writeFileSync(arquivoConfig(), JSON.stringify(c, null, 2))
+  writeFileSync(join(dir, arquivo), JSON.stringify(dados, null, 2))
 }
 
 let janela: BrowserWindow
@@ -52,6 +55,9 @@ let areas: Partial<Record<ContaId, Retangulo>> = {}
 let bloqueio: number | null = null
 const metricas = new Map<ContaId, { cpu: number; ramMB: number }>()
 let total = { cpu: 0, ramMB: 0 }
+let pareamento: Pareamento
+let servidor: ServidorCelular | null = null
+let erroServidor: string | null = null
 
 const ehIdConta = (x: unknown): x is ContaId => IDS_CONTA.includes(x as ContaId)
 
@@ -117,11 +123,68 @@ function estado(): EstadoApp {
     layout: contas.layout,
     foco,
     total,
+    celular: { conectados: servidor?.conectados ?? 0, erro: erroServidor },
   }
 }
 
+let publicacaoPendente: ReturnType<typeof setTimeout> | null = null
+
 function notificar(): void {
-  if (!janela.isDestroyed()) janela.webContents.send('estado', estado())
+  const e = estado()
+  if (!janela.isDestroyed()) janela.webContents.send('estado', e)
+  if (servidor && !publicacaoPendente) {
+    publicacaoPendente = setTimeout(() => {
+      publicacaoPendente = null
+      publicarPainel()
+    }, 4_000)
+  }
+}
+
+function publicarPainel(): void {
+  if (!servidor || servidor.conectados === 0) return
+  const e = estado()
+  const painel: Painel = {
+    momento: Date.now(),
+    pc: e.total,
+    contas: e.contas.map((c) => ({
+      id: c.id,
+      apelido: c.apelido,
+      ligada: c.ligada,
+      estado: c.estado,
+      situacao: c.situacao,
+      nivel: c.nivel,
+      hunt: c.hunt,
+      moedasPorHora: c.moedasPorHora,
+      taxaEstimada: c.taxaEstimada,
+      cpu: c.cpu,
+      ramMB: c.ramMB,
+    })),
+  }
+  servidor.publicar(painel)
+}
+
+async function iniciarServidorCelular(): Promise<void> {
+  pareamento = new Pareamento(lerJson<Aparelho[]>('aparelhos.json') ?? [], (a) => salvarJson('aparelhos.json', a))
+  const s = new ServidorCelular({
+    porta: PORTA_CELULAR,
+    raizArquivos: join(__dirname, '../renderer'),
+    pareamento,
+    aoRecarregar: (id) => visoes.recarregar(id),
+    aoMudarConexoes: () => {
+      notificar()
+      publicarPainel()
+    },
+  })
+  try {
+    await s.iniciar()
+    servidor = s
+  } catch (e) {
+    erroServidor =
+      (e as NodeJS.ErrnoException).code === 'EADDRINUSE'
+        ? `A porta ${PORTA_CELULAR} já está em uso por outro programa.`
+        : 'Não foi possível iniciar o servidor do celular.'
+  }
+  notificar()
 }
 
 function janelaVisivel(): boolean {
@@ -187,8 +250,8 @@ function criarJanela(): void {
     janela.hide()
   })
 
-  if (process.env.ELECTRON_RENDERER_URL) void janela.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else void janela.loadFile(join(__dirname, '../renderer/index.html'))
+  if (process.env.ELECTRON_RENDERER_URL) void janela.loadURL(`${process.env.ELECTRON_RENDERER_URL}/shell/index.html`)
+  else void janela.loadFile(join(__dirname, '../renderer/shell/index.html'))
 }
 
 function criarBandeja(): void {
@@ -317,6 +380,21 @@ function menuConta(id: ContaId): void {
 }
 
 function registrarIpc(): void {
+  ipcMain.handle('pareamento-abrir', async (): Promise<InfoPareamento> => {
+    const { codigo, expira } = pareamento.abrir()
+    const enderecos = ipsDoPc().map((ip) => `http://${ip}:${PORTA_CELULAR}/celular/`)
+    const qr = enderecos[0] ? await QRCode.toDataURL(`${enderecos[0]}#codigo=${codigo}`, { margin: 1, width: 320 }) : null
+    return { codigo, expira, enderecos, qr }
+  })
+  ipcMain.on('pareamento-fechar', () => pareamento.fechar())
+  ipcMain.handle('aparelhos', (): AparelhoView[] =>
+    pareamento.lista.map((a) => ({ id: a.id, nome: a.nome, ultimoAcesso: a.ultimoAcesso })),
+  )
+  ipcMain.handle('aparelho-revogar', (_e, id: unknown) => {
+    if (typeof id !== 'string') return
+    pareamento.revogar(id)
+    servidor?.desconectarAparelho(id)
+  })
   ipcMain.on('leitura', (e, l: unknown) => {
     const id = visoes.idDe(e.sender.id)
     if (id && leituraValida(l)) coletorDe(id).registrar({ ...l, momento: Date.now() })
@@ -389,7 +467,7 @@ app.on('before-quit', () => {
 })
 
 app.whenReady().then(() => {
-  contas = new Contas(lerConfig(), salvarConfig)
+  contas = new Contas(lerJson<Config>('config.json'), (c) => salvarJson('config.json', c))
   criarJanela()
   visoes = new Visoes(janela, notificar, aoTeclar)
   janela.webContents.on('before-input-event', aoTeclar)
@@ -397,6 +475,8 @@ app.whenReady().then(() => {
   criarBandeja()
   for (const c of contas.lista) if (c.ligada) visoes.ligar(c.id, c.zoom)
   atualizarBloqueio()
+  void iniciarServidorCelular()
   setInterval(coletarMetricas, 2_000)
+  setInterval(publicarPainel, 5_000)
   setInterval(vigiarSaude, 15_000)
 })

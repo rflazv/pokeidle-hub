@@ -19,6 +19,10 @@ const api: ApiShell = {
   definirLayout: (layout) => ipcRenderer.invoke('layout', layout),
   trocarOrdem: (a, b) => ipcRenderer.invoke('trocar', a, b),
   abrirMenu: (id) => ipcRenderer.send('menu-conta', id),
+  abrirPareamento: () => ipcRenderer.invoke('pareamento-abrir'),
+  fecharPareamento: () => ipcRenderer.send('pareamento-fechar'),
+  aparelhos: () => ipcRenderer.invoke('aparelhos'),
+  revogarAparelho: (id) => ipcRenderer.invoke('aparelho-revogar', id),
 }
 
 contextBridge.exposeInMainWorld('hub', api)

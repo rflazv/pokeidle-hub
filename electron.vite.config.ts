@@ -19,8 +19,16 @@ export default defineConfig({
     },
   },
   renderer: {
-    root: resolve(__dirname, 'src/shell'),
-    build: { rollupOptions: { input: { index: resolve(__dirname, 'src/shell/index.html') } } },
+    root: resolve(__dirname, 'src'),
+    publicDir: resolve(__dirname, 'src/publico'),
+    build: {
+      rollupOptions: {
+        input: {
+          shell: resolve(__dirname, 'src/shell/index.html'),
+          celular: resolve(__dirname, 'src/celular/index.html'),
+        },
+      },
+    },
     resolve: { alias: { '@': resolve(__dirname, 'src/shell/src') } },
     plugins: [react(), tailwindcss()],
   },

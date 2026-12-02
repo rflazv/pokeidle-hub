@@ -1,0 +1,17 @@
+@import 'tailwindcss';
+
+html,
+body,
+#raiz {
+  min-height: 100%;
+  margin: 0;
+  background: #0b0d12;
+  color: #e5e7eb;
+  font-family: -apple-system, system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
