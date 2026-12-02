@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { BrowserWindow, WebContentsView, session, shell, type Session } from 'electron'
 import type { ContaId, EstadoConta, Retangulo } from '../compartilhado/tipos'
 import { URL_JOGO, linkExterno, navegacaoPermitida, requisicaoBloqueada } from './seguranca'
@@ -36,6 +37,16 @@ export class Visoes {
     return this.visoes.get(id)?.estado ?? 'desligada'
   }
 
+  idDe(webContentsId: number): ContaId | null {
+    for (const [id, v] of this.visoes) if (v.view.webContents.id === webContentsId) return id
+    return null
+  }
+
+  /** Recarga pedida pelo monitor de saúde; respeita o limite de recargas por hora. */
+  recarregarPorSaude(id: ContaId): void {
+    this.recuperar(id)
+  }
+
   pidDe(id: ContaId): number | null {
     const v = this.visoes.get(id)
     if (!v || v.view.webContents.isDestroyed()) return null
@@ -49,6 +60,7 @@ export class Visoes {
     const view = new WebContentsView({
       webPreferences: {
         session: ses,
+        preload: join(__dirname, '../preload/leitor.js'),
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,

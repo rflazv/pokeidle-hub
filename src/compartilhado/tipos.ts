@@ -18,10 +18,18 @@ export interface Conta {
   zoom: number
 }
 
+export type Situacao = 'sem-dados' | 'carregando' | 'login' | 'outra-sessao' | 'sem-hunt' | 'cacando' | 'parada'
+
 export interface ContaView extends Conta {
   estado: EstadoConta
   cpu: number
   ramMB: number
+  situacao: Situacao
+  nick: string | null
+  nivel: number | null
+  hunt: string | null
+  moedasPorHora: number | null
+  taxaEstimada: boolean
 }
 
 export type Layout = 'auto' | 'lado-a-lado' | 'empilhadas' | 'grade'

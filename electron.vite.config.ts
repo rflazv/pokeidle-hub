@@ -10,7 +10,10 @@ export default defineConfig({
   preload: {
     build: {
       rollupOptions: {
-        input: { shell: resolve(__dirname, 'src/preload/shell.ts') },
+        input: {
+          shell: resolve(__dirname, 'src/preload/shell.ts'),
+          leitor: resolve(__dirname, 'src/preload/leitor.ts'),
+        },
         output: { format: 'cjs', entryFileNames: '[name].js' },
       },
     },
