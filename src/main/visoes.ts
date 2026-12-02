@@ -4,6 +4,7 @@ import type { ContaId, Economia, EstadoConta, Retangulo } from '../compartilhado
 import { URL_JOGO, linkExterno, navegacaoPermitida, requisicaoBloqueada } from './seguranca'
 
 const MAX_RECARGAS_POR_HORA = 3
+const TAMANHO_ESCONDIDA: Retangulo = { x: 0, y: 0, width: 800, height: 600 }
 
 interface Visao {
   view: WebContentsView
@@ -30,6 +31,7 @@ export class Visoes {
   private assistidas = new Map<ContaId, number>()
   private ultimasAreas: Partial<Record<ContaId, Retangulo>> = {}
   private janelaVisivel = true
+  private memoriaReduzida = false
 
   constructor(
     private readonly janela: BrowserWindow,
@@ -160,10 +162,17 @@ export class Visoes {
       } else if (this.economia === 'segura' || this.assistidas.has(id)) {
         this.anexar(v)
         v.view.setVisible(false)
+        // A memória de pintura cresce com a área da página; o celular precisa do tamanho real.
+        if (this.memoriaReduzida && !this.assistidas.has(id)) v.view.setBounds(TAMANHO_ESCONDIDA)
       } else {
         this.desanexar(v)
       }
     }
+  }
+
+  definirMemoriaReduzida(ativa: boolean): void {
+    this.memoriaReduzida = ativa
+    this.reposicionar()
   }
 
   definirEconomia(modo: Economia): void {

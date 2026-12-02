@@ -18,6 +18,16 @@ Fases 1 a 4 implementadas. Já funciona:
 - **Celular (rede de casa):** painel no iPhone com a situação de cada conta, moedas por hora, consumo do PC e botão para recarregar uma conta.
 - **Jogar pelo celular:** "Abrir tela" mostra a conta no iPhone (até 12 quadros por segundo, ou 5 no modo economia), mesmo com o PC minimizado ou na bandeja. Toque vira clique, arrastar rola a página e o botão Teclado digita no jogo. No PC continua tudo nativo, sem compressão.
 
+### Organizar a tela
+
+- **Deixar uma conta maior:** botão `⤢` no cabeçalho da conta (ou `⋯ → Deixar maior que as outras`). Ela ocupa cerca de 3/4 da largura e as outras ficam empilhadas à direita.
+- **Grupos:** `+ Grupo` na barra de cima cria uma aba. Para colocar uma conta num grupo, use `⋯ → Grupo`. Clique duas vezes na aba para renomear e use o botão direito para remover. As contas de outros grupos continuam farmando, só não aparecem na tela.
+- **Modo resumo:** botão `≡` no cabeçalho da conta. Troca o jogo por um cartão com nick, nível, XP, moedas, moedas por hora, hunt e tempo de sessão. O jogo continua rodando, só não é desenhado.
+
+### Memória RAM
+
+Em **Opções → Memória RAM → Reduzida**, o app pede ao Chromium, a cada 2 minutos, que libere caches e rode a coleta de lixo em cada conta, sem recarregar nada. As contas escondidas passam a ter uma área menor (800×600), e o motor JavaScript prioriza tamanho a partir da próxima abertura do app. O ponto verde em **Opções** indica que a memória reduzida está ligada.
+
 ### Contas fora da tela
 
 No menu do ícone da bandeja, em **Contas fora da tela**:

@@ -29,26 +29,37 @@ export function App() {
   }, [])
 
   if (!estado) return null
+  const visiveis = estado.contas.filter((c) => estado.grupoAtivo === null || c.grupo === estado.grupoAtivo)
   const grade = calcularGrade(
-    estado.contas.map((c) => c.id),
+    visiveis.map((c) => c.id),
     estado.layout,
     estado.foco,
+    estado.destaque,
   )
   const porId = new Map(estado.contas.map((c) => [c.id, c]))
 
   return (
     <div className="relative flex h-full flex-col">
-      <BarraSuperior estado={estado} aoAbrirCelular={() => setPareando(true)} />
+      <BarraSuperior estado={estado} visiveis={visiveis} aoAbrirCelular={() => setPareando(true)} />
+      {estado.grupos.length > 0 && <BarraGrupos estado={estado} />}
       {estado.contas.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 text-zinc-400">
           <p>Nenhuma conta. Adicione até {MAX_CONTAS} contas do pokeidle.io.</p>
           <Botao onClick={() => void hub.adicionarConta()}>Adicionar conta</Botao>
         </div>
+      ) : visiveis.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-zinc-400">
+          <p>Este grupo está vazio.</p>
+          <p className="text-sm text-zinc-500">
+            Para colocar uma conta aqui, abra o grupo <b>Todas</b> e use <b>⋯ → Grupo</b> no cabeçalho da conta.
+          </p>
+        </div>
       ) : (
         <Grade
           colunas={grade.colunas}
           linhas={grade.linhas}
-          contas={grade.contas.map((id) => porId.get(id)!)}
+          celulas={grade.celulas.map((c) => ({ conta: porId.get(c.id)!, area: c.area }))}
+          destaque={estado.destaque}
           oculta={pareando}
         />
       )}
@@ -57,12 +68,65 @@ export function App() {
   )
 }
 
-function BarraSuperior({ estado, aoAbrirCelular }: { estado: EstadoApp; aoAbrirCelular: () => void }) {
+function BarraGrupos({ estado }: { estado: EstadoApp }) {
+  const [editando, setEditando] = useState<string | null>(null)
+  const aba = (ativo: boolean) =>
+    `rounded-t px-3 py-1 ${ativo ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'}`
+  const quantas = (g: string | null) => estado.contas.filter((c) => g === null || c.grupo === g).length
+
+  return (
+    <div className="flex h-8 shrink-0 items-end gap-1 border-b border-zinc-800 bg-zinc-950 px-3 text-xs" role="tablist">
+      <button role="tab" aria-selected={estado.grupoAtivo === null} className={aba(estado.grupoAtivo === null)} onClick={() => void hub.ativarGrupo(null)}>
+        Todas <span className="text-zinc-500">{quantas(null)}</span>
+      </button>
+      {estado.grupos.map((g) =>
+        editando === g.id ? (
+          <input
+            key={g.id}
+            autoFocus
+            defaultValue={g.nome}
+            maxLength={24}
+            className="mb-0.5 w-28 rounded bg-zinc-800 px-2 py-0.5 text-zinc-100 outline-none"
+            onBlur={(e) => {
+              setEditando(null)
+              void hub.renomearGrupo(g.id, e.target.value)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+              if (e.key === 'Escape') setEditando(null)
+            }}
+          />
+        ) : (
+          <button
+            key={g.id}
+            role="tab"
+            aria-selected={estado.grupoAtivo === g.id}
+            className={aba(estado.grupoAtivo === g.id)}
+            title="Clique duas vezes para renomear · botão direito para remover"
+            onClick={() => void hub.ativarGrupo(g.id)}
+            onDoubleClick={() => setEditando(g.id)}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              hub.removerGrupo(g.id)
+            }}
+          >
+            {g.nome} <span className="text-zinc-500">{quantas(g.id)}</span>
+          </button>
+        ),
+      )}
+      <button className="px-2 py-1 text-zinc-500 hover:text-white" onClick={() => void hub.criarGrupo()} title="Novo grupo">
+        + Grupo
+      </button>
+    </div>
+  )
+}
+
+function BarraSuperior({ estado, visiveis, aoAbrirCelular }: { estado: EstadoApp; visiveis: ContaView[]; aoAbrirCelular: () => void }) {
   return (
     <header className="flex h-11 shrink-0 items-center gap-2 border-b border-zinc-800 bg-zinc-950 px-3 text-sm">
       <span className="mr-2 font-semibold text-zinc-100">PokeIdle Hub</span>
       <nav className="flex gap-1">
-        {estado.contas.map((c, i) => (
+        {visiveis.map((c, i) => (
           <button
             key={c.id}
             title={`Ctrl+${i + 1}`}
@@ -82,6 +146,15 @@ function BarraSuperior({ estado, aoAbrirCelular }: { estado: EstadoApp; aoAbrirC
             title="Adicionar conta"
           >
             + Conta
+          </button>
+        )}
+        {estado.grupos.length === 0 && (
+          <button
+            onClick={() => void hub.criarGrupo()}
+            className="rounded px-2 py-1 text-zinc-500 hover:bg-zinc-800 hover:text-white"
+            title="Separar as contas em grupos"
+          >
+            + Grupo
           </button>
         )}
       </nav>
@@ -106,6 +179,14 @@ function BarraSuperior({ estado, aoAbrirCelular }: { estado: EstadoApp; aoAbrirC
           <span className={`size-2 rounded-full ${estado.celular.erro ? 'bg-red-500' : estado.celular.conectados > 0 ? 'bg-emerald-500' : 'bg-zinc-600'}`} />
           Celular{estado.celular.conectados > 0 ? ` (${estado.celular.conectados})` : ''}
         </button>
+        <button
+          onClick={() => hub.abrirOpcoes()}
+          className="flex items-center gap-1.5 rounded px-2 py-1 text-zinc-300 hover:bg-zinc-800 hover:text-white"
+          title="Economia de memória e de processamento"
+        >
+          {estado.memoria === 'reduzida' && <span className="size-2 rounded-full bg-emerald-500" />}
+          Opções
+        </button>
         <span title="Consumo total do app (todos os processos)">
           CPU {estado.total.cpu}% · RAM {formatarRam(estado.total.ramMB)}
         </span>
@@ -117,16 +198,20 @@ function BarraSuperior({ estado, aoAbrirCelular }: { estado: EstadoApp; aoAbrirC
 function Grade({
   colunas,
   linhas,
-  contas,
+  celulas,
+  destaque,
   oculta,
 }: {
-  colunas: number
-  linhas: number
-  contas: ContaView[]
+  colunas: string
+  linhas: string
+  celulas: { conta: ContaView; area: string }[]
+  destaque: ContaId | null
   oculta: boolean
 }) {
   const refs = useRef(new Map<ContaId, HTMLDivElement>())
-  const chave = contas.map((c) => `${c.id}:${c.ligada}`).join(',')
+  const contas = celulas.map((c) => c.conta)
+  useLayoutEffect(() => () => hub.informarAreas({}), [])
+  const chave = celulas.map((c) => `${c.conta.id}:${c.conta.ligada}:${!!c.conta.resumo}:${c.area}`).join(',')
 
   useLayoutEffect(() => {
     const informar = () => {
@@ -135,7 +220,7 @@ function Grade({
       if (oculta) return hub.informarAreas(areas)
       for (const c of contas) {
         const el = refs.current.get(c.id)
-        if (!el || !c.ligada) continue
+        if (!el || !c.ligada || c.resumo) continue
         const r = el.getBoundingClientRect()
         areas[c.id] = { x: r.x, y: r.y, width: r.width, height: r.height }
       }
@@ -155,11 +240,11 @@ function Grade({
   return (
     <main
       className="grid min-h-0 flex-1 gap-px bg-zinc-800"
-      style={{ gridTemplateColumns: `repeat(${colunas}, 1fr)`, gridTemplateRows: `repeat(${linhas}, 1fr)` }}
+      style={{ gridTemplateColumns: colunas, gridTemplateRows: linhas }}
     >
-      {contas.map((c) => (
-        <section key={c.id} className="flex min-h-0 min-w-0 flex-col bg-zinc-950">
-          <CabecalhoConta conta={c} />
+      {celulas.map(({ conta: c, area }) => (
+        <section key={c.id} className="flex min-h-0 min-w-0 flex-col bg-zinc-950" style={{ gridArea: area }}>
+          <CabecalhoConta conta={c} emDestaque={destaque === c.id} podeDestacar={celulas.length > 1} />
           <div
             ref={(el) => {
               if (el) refs.current.set(c.id, el)
@@ -173,6 +258,7 @@ function Grade({
                 <Botao onClick={() => void hub.ligar(c.id, true)}>Ligar</Botao>
               </div>
             )}
+            {c.ligada && c.resumo && <CartaoResumo conta={c} />}
           </div>
         </section>
       ))}
@@ -180,12 +266,74 @@ function Grade({
   )
 }
 
-function CabecalhoConta({ conta }: { conta: ContaView }) {
+function formatarDuracao(ms: number): string {
+  const min = Math.floor(ms / 60_000)
+  const h = Math.floor(min / 60)
+  return h > 0 ? `${h}h ${String(min % 60).padStart(2, '0')}min` : `${min}min`
+}
+
+function CartaoResumo({ conta }: { conta: ContaView }) {
+  const st = status(conta)
+  const xp = conta.xpPct === null ? null : Math.max(0, Math.min(100, conta.xpPct))
+
+  return (
+    <div className="h-full overflow-auto p-4">
+      <div className="mx-auto flex max-w-md flex-col gap-3">
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="truncate text-lg font-semibold text-zinc-100">
+              {conta.nick ?? conta.apelido}
+              {conta.nivel !== null && <span className="text-zinc-400"> · Nv {conta.nivel.toLocaleString('pt-BR')}</span>}
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5 text-sm text-zinc-300">
+              <span className={`size-2 rounded-full ${st.cor}`} />
+              {st.texto}
+            </span>
+          </div>
+          {xp !== null && (
+            <div className="mt-3">
+              <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                <div className="h-full rounded-full bg-gradient-to-r from-pink-500 to-lime-400" style={{ width: `${xp}%` }} />
+              </div>
+              <p className="mt-1 text-xs text-zinc-500">XP do nível: {xp.toFixed(1).replace('.', ',')}%</p>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Numero rotulo="Moedas" valor={conta.moedas === null ? '—' : formatarMoedas(conta.moedas)} cor="text-amber-300"
+            detalhe={conta.moedasPorHora === null ? 'medindo…' : `${conta.taxaEstimada ? '~' : ''}+${formatarMoedas(conta.moedasPorHora)}/h`} />
+          <Numero rotulo="Sessão" valor={conta.sessaoMs === null ? '—' : formatarDuracao(conta.sessaoMs)} detalhe="desde que o app abriu a conta" />
+          <Numero rotulo="Hunt" valor={conta.hunt ?? 'nenhuma'} detalhe={conta.hunt ? 'atual' : 'escolha uma hunt no jogo'} largo />
+        </div>
+
+        <p className="text-center text-xs text-zinc-500">
+          Modo resumo: o jogo continua rodando, só não é desenhado.{' '}
+          <button className="text-zinc-300 underline hover:text-white" onClick={() => void hub.definirResumo(conta.id, false)}>
+            Mostrar o jogo
+          </button>
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function Numero({ rotulo, valor, detalhe, cor = 'text-zinc-100', largo }: { rotulo: string; valor: string; detalhe: string; cor?: string; largo?: boolean }) {
+  return (
+    <div className={`rounded-xl border border-zinc-800 bg-zinc-900 p-3 ${largo ? 'col-span-2' : ''}`}>
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">{rotulo}</p>
+      <p className={`truncate text-xl font-semibold tabular-nums ${cor}`}>{valor}</p>
+      <p className="truncate text-xs text-zinc-500">{detalhe}</p>
+    </div>
+  )
+}
+
+function CabecalhoConta({ conta, emDestaque, podeDestacar }: { conta: ContaView; emDestaque: boolean; podeDestacar: boolean }) {
   const [editando, setEditando] = useState(false)
 
   return (
     <div
-      className="flex h-8 shrink-0 cursor-grab items-center gap-2 border-b border-zinc-800 px-2 text-xs text-zinc-300"
+      className="@container flex h-8 shrink-0 cursor-grab items-center gap-2 border-b border-zinc-800 px-2 text-xs text-zinc-300"
       draggable
       onDragStart={(e) => e.dataTransfer.setData('text/conta', conta.id)}
       onDragOver={(e) => e.preventDefault()}
@@ -230,9 +378,31 @@ function CabecalhoConta({ conta }: { conta: ContaView }) {
         </span>
       )}
       {conta.ligada && (
-        <span className="ml-auto tabular-nums text-zinc-500">
-          CPU {conta.cpu}% · {formatarRam(conta.ramMB)}
+        <span className="ml-auto whitespace-nowrap tabular-nums text-zinc-500">
+          <span className="hidden @lg:inline">
+            CPU {conta.cpu}% · {formatarRam(conta.ramMB)}
+          </span>
         </span>
+      )}
+      {conta.ligada && (
+        <button
+          className={`rounded px-1.5 leading-none hover:bg-zinc-800 hover:text-white ${conta.resumo ? 'text-emerald-400' : 'text-zinc-400'}`}
+          title={conta.resumo ? 'Mostrar o jogo' : 'Modo resumo: só os números, sem desenhar o jogo'}
+          aria-pressed={!!conta.resumo}
+          onClick={() => void hub.definirResumo(conta.id, !conta.resumo)}
+        >
+          ≡
+        </button>
+      )}
+      {(podeDestacar || emDestaque) && (
+        <button
+          className={`rounded px-1.5 leading-none hover:bg-zinc-800 hover:text-white ${emDestaque ? 'text-emerald-400' : 'text-zinc-400'}`}
+          title={emDestaque ? 'Voltar ao tamanho normal' : 'Deixar esta conta maior que as outras'}
+          aria-pressed={emDestaque}
+          onClick={() => void hub.definirDestaque(emDestaque ? null : conta.id)}
+        >
+          ⤢
+        </button>
       )}
       <button
         className={`${conta.ligada ? '' : 'ml-auto'} rounded px-1.5 text-base leading-none text-zinc-400 hover:bg-zinc-800 hover:text-white`}

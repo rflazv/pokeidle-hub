@@ -6,6 +6,9 @@ export interface Resumo {
   nick: string | null
   nivel: number | null
   moedas: number | null
+  xpPct: number | null
+  /** Tempo desde a primeira leitura dentro do jogo. */
+  sessaoMs: number | null
   hunt: string | null
   moedasPorHora: number | null
   /** true enquanto a taxa usa menos de 60 minutos de dados. */
@@ -59,6 +62,8 @@ export class Coletor {
       nick: l?.nick ?? null,
       nivel: l?.nivel ?? null,
       moedas: l?.moedas ?? null,
+      xpPct: l?.xpPct ?? null,
+      sessaoMs: this.inicio === null ? null : agora - this.inicio,
       hunt: l?.hunt ?? null,
       moedasPorHora: this.taxa(agora),
       taxaEstimada: this.inicio === null || agora - this.inicio < JANELA_MS,
