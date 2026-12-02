@@ -5,7 +5,7 @@ import { Coletor } from './coletor'
 const MIN = 60_000
 
 function leitura(momento: number, extra: Partial<Leitura> = {}): Leitura {
-  return { momento, tela: 'jogo', nick: 'Ash', nivel: 10, moedas: 0, xpPct: 0, hunt: 'Rota 1', online: '1', ...extra }
+  return { momento, tela: 'jogo', nick: 'Ash', nivel: 10, moedas: 0, xpPct: 0, hunt: 'Rota 1', online: '1', sessao: null, ...extra }
 }
 
 describe('Coletor', () => {

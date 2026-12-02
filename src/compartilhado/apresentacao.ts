@@ -36,6 +36,7 @@ export const COR_TOM: Record<Tom, string> = {
 }
 
 export function formatarMoedas(n: number): string {
+  if (n < 0) return `−${formatarMoedas(-n)}`
   if (n >= 1e9) return `${(n / 1e9).toFixed(1).replace('.', ',')}B`
   if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace('.', ',')}M`
   if (n >= 1e3) return `${(n / 1e3).toFixed(1).replace('.', ',')}k`
