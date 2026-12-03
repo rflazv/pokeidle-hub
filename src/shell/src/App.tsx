@@ -23,6 +23,7 @@ const LAYOUTS: { valor: Layout; nome: string }[] = [
 export function App() {
   const [estado, setEstado] = useState<EstadoApp | null>(null)
   const [pareando, setPareando] = useState(false)
+  const [menuConta, setMenuConta] = useState<{ id: ContaId; x: number; y: number } | null>(null)
 
   useEffect(() => {
     void hub.estado().then(setEstado)
@@ -38,33 +39,63 @@ export function App() {
     estado.destaque,
   )
   const porId = new Map(estado.contas.map((c) => [c.id, c]))
+  const contaMenu = menuConta ? porId.get(menuConta.id) ?? null : null
+
+  const abrirMenuContexto = (id: ContaId, e: React.MouseEvent) => {
+    e.preventDefault()
+    setMenuConta({ id, x: e.clientX, y: e.clientY })
+  }
 
   return (
-    <div className="relative flex h-full flex-col">
-      <BarraSuperior estado={estado} visiveis={visiveis} aoAbrirCelular={() => setPareando(true)} />
+    <div className="relative flex h-full flex-col bg-zinc-950 text-zinc-100">
+      <BarraSuperior
+        estado={estado}
+        visiveis={visiveis}
+        aoAbrirMenuContexto={abrirMenuContexto}
+      />
       {estado.grupos.length > 0 && <BarraGrupos estado={estado} />}
-      {estado.contas.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-zinc-400">
-          <p>Nenhuma conta. Adicione até {MAX_CONTAS} contas do pokeidle.io.</p>
-          <Botao onClick={() => void hub.adicionarConta()}>Adicionar conta</Botao>
+      <div className="flex min-h-0 flex-1">
+        <BarraLateral
+          estado={estado}
+          visiveis={visiveis}
+          aoAbrirCelular={() => setPareando(true)}
+          aoAbrirMenuContexto={abrirMenuContexto}
+        />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {estado.contas.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-zinc-400">
+              <p>Nenhuma conta. Adicione até {MAX_CONTAS} contas do pokeidle.io.</p>
+              <Botao onClick={() => void hub.adicionarConta()}>Adicionar conta</Botao>
+            </div>
+          ) : visiveis.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-zinc-400">
+              <p>Este grupo está vazio.</p>
+              <p className="text-sm text-zinc-500">
+                Para colocar uma conta aqui, abra o grupo <b>Todas</b> e use <b>⋯ → Grupo</b> no cabeçalho da conta.
+              </p>
+            </div>
+          ) : (
+            <Grade
+              colunas={grade.colunas}
+              linhas={grade.linhas}
+              celulas={grade.celulas.map((c) => ({ conta: porId.get(c.id)!, area: c.area }))}
+              destaque={estado.destaque}
+              oculta={pareando || contaMenu !== null}
+            />
+          )}
         </div>
-      ) : visiveis.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-zinc-400">
-          <p>Este grupo está vazio.</p>
-          <p className="text-sm text-zinc-500">
-            Para colocar uma conta aqui, abra o grupo <b>Todas</b> e use <b>⋯ → Grupo</b> no cabeçalho da conta.
-          </p>
-        </div>
-      ) : (
-        <Grade
-          colunas={grade.colunas}
-          linhas={grade.linhas}
-          celulas={grade.celulas.map((c) => ({ conta: porId.get(c.id)!, area: c.area }))}
-          destaque={estado.destaque}
-          oculta={pareando}
+      </div>
+      <BarraRodape estado={estado} />
+      {pareando && <JanelaPareamento erroServidor={estado.celular.erro} aoFechar={() => setPareando(false)} />}
+      {contaMenu && menuConta && (
+        <MenuConta
+          conta={contaMenu}
+          emFoco={estado.foco === contaMenu.id}
+          x={menuConta.x}
+          y={menuConta.y}
+          aoFechar={() => setMenuConta(null)}
         />
       )}
-      {pareando && <JanelaPareamento erroServidor={estado.celular.erro} aoFechar={() => setPareando(false)} />}
     </div>
   )
 }
@@ -122,44 +153,142 @@ function BarraGrupos({ estado }: { estado: EstadoApp }) {
   )
 }
 
-function BarraSuperior({ estado, visiveis, aoAbrirCelular }: { estado: EstadoApp; visiveis: ContaView[]; aoAbrirCelular: () => void }) {
+function iniciaisConta(apelido: string): string {
+  const partes = apelido.trim().split(/[\s-]+/).filter(Boolean)
+  if (partes.length >= 2) return (partes[0][0] + partes[1][0]).toUpperCase()
+  return apelido.trim().slice(0, 2).toUpperCase() || '??'
+}
+
+function BarraLateral({
+  estado,
+  visiveis,
+  aoAbrirCelular,
+  aoAbrirMenuContexto,
+}: {
+  estado: EstadoApp
+  visiveis: ContaView[]
+  aoAbrirCelular: () => void
+  aoAbrirMenuContexto: (id: ContaId, e: React.MouseEvent) => void
+}) {
   return (
-    <header className="flex h-11 shrink-0 items-center gap-2 border-b border-zinc-800 bg-zinc-950 px-3 text-sm">
-      <span className="mr-2 font-semibold text-zinc-100">PokeIdle Hub</span>
-      <nav className="flex gap-1">
-        {visiveis.map((c, i) => (
-          <button
-            key={c.id}
-            title={`Ctrl+${i + 1}`}
-            onClick={() => void hub.focar(estado.foco === c.id ? null : c.id)}
-            className={`flex items-center gap-1.5 rounded px-2 py-1 ${
-              estado.foco === c.id ? 'bg-zinc-700 text-white' : 'text-zinc-300 hover:bg-zinc-800'
-            }`}
-          >
-            <span className={`size-2 rounded-full ${status(c).cor}`} />
-            {c.apelido}
-          </button>
-        ))}
+    <aside className="flex w-14 shrink-0 flex-col items-center gap-2 border-r border-zinc-800 bg-zinc-950 py-2">
+      <div className="flex flex-1 flex-col items-center gap-2 overflow-y-auto px-1">
+        {visiveis.map((c, i) => {
+          const emFoco = estado.foco === c.id
+          return (
+            <button
+              key={c.id}
+              title={`${c.apelido} (Ctrl+${i + 1}) · Botão direito para opções`}
+              onClick={() => void hub.focar(emFoco ? null : c.id)}
+              onContextMenu={(e) => aoAbrirMenuContexto(c.id, e)}
+              className={`relative flex size-10 shrink-0 items-center justify-center rounded-xl border text-xs font-bold transition ${
+                emFoco
+                  ? 'border-emerald-400 bg-zinc-800 text-white shadow-[0_0_0_1px_rgba(52,211,153,0.4)]'
+                  : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-600 hover:bg-zinc-800 hover:text-white'
+              }`}
+            >
+              {iniciaisConta(c.apelido)}
+              <span
+                className={`absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-zinc-950 ${status(c).cor}`}
+              />
+            </button>
+          )
+        })}
         {estado.contas.length < MAX_CONTAS && (
           <button
             onClick={() => void hub.adicionarConta()}
-            className="rounded px-2 py-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+            className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-dashed border-zinc-700 text-lg text-zinc-400 hover:border-zinc-500 hover:bg-zinc-900 hover:text-white"
             title="Adicionar conta"
           >
-            + Conta
+            +
           </button>
         )}
+      </div>
+
+      <div className="flex flex-col items-center gap-2 border-t border-zinc-800 pt-2">
+        <button
+          onClick={aoAbrirCelular}
+          className="relative flex size-9 items-center justify-center rounded-lg text-sm text-zinc-400 hover:bg-zinc-800 hover:text-white"
+          title={`Celular${estado.celular.conectados > 0 ? ` (${estado.celular.conectados} conectado)` : ''}`}
+        >
+          📱
+          <span
+            className={`absolute top-1 right-1 size-2 rounded-full ${
+              estado.celular.erro
+                ? 'bg-red-500'
+                : estado.celular.conectados > 0
+                  ? 'bg-emerald-500'
+                  : 'bg-zinc-600'
+            }`}
+          />
+        </button>
+        <button
+          onClick={() => hub.abrirOpcoes()}
+          className="relative flex size-9 items-center justify-center rounded-lg text-sm text-zinc-400 hover:bg-zinc-800 hover:text-white"
+          title="Opções (economia de memória e processamento)"
+        >
+          ⚙
+          {estado.memoria === 'reduzida' && (
+            <span className="absolute top-1 right-1 size-2 rounded-full bg-emerald-500" />
+          )}
+        </button>
+      </div>
+    </aside>
+  )
+}
+
+function BarraSuperior({
+  estado,
+  visiveis,
+  aoAbrirMenuContexto,
+}: {
+  estado: EstadoApp
+  visiveis: ContaView[]
+  aoAbrirMenuContexto: (id: ContaId, e: React.MouseEvent) => void
+}) {
+  return (
+    <header className="flex h-11 shrink-0 items-center gap-2 border-b border-zinc-800 bg-zinc-950 px-3 text-sm">
+      <span className="mr-1 font-semibold text-zinc-100">PokeIdle Hub</span>
+      <nav className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+        {visiveis.map((c, i) => {
+          const emFoco = estado.foco === c.id
+          return (
+            <button
+              key={c.id}
+              title={`Ctrl+${i + 1} · Botão direito para opções`}
+              onClick={() => void hub.focar(emFoco ? null : c.id)}
+              onContextMenu={(e) => aoAbrirMenuContexto(c.id, e)}
+              className={`flex shrink-0 items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                emFoco
+                  ? 'border-emerald-500/60 bg-zinc-800 text-white'
+                  : 'border-zinc-800 bg-zinc-900/70 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800'
+              }`}
+            >
+              <span className={`size-2 rounded-full ${status(c).cor}`} />
+              <span className="max-w-36 truncate">{c.apelido}</span>
+            </button>
+          )
+        })}
         {estado.grupos.length === 0 && (
           <button
             onClick={() => void hub.criarGrupo()}
-            className="rounded px-2 py-1 text-zinc-500 hover:bg-zinc-800 hover:text-white"
+            className="shrink-0 rounded px-2 py-1 text-xs text-zinc-500 hover:bg-zinc-800 hover:text-white"
             title="Separar as contas em grupos"
           >
             + Grupo
           </button>
         )}
       </nav>
-      <div className="ml-auto flex items-center gap-3 text-zinc-400">
+      <div className="ml-auto flex shrink-0 items-center gap-2 text-xs text-zinc-400">
+        {estado.foco !== null && (
+          <button
+            onClick={() => void hub.focar(null)}
+            className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-zinc-200 hover:bg-zinc-800 hover:text-white"
+            title="Voltar para a grade de contas"
+          >
+            Sair do foco
+          </button>
+        )}
         <select
           value={estado.layout}
           onChange={(e) => void hub.definirLayout(e.target.value as Layout)}
@@ -172,27 +301,174 @@ function BarraSuperior({ estado, visiveis, aoAbrirCelular }: { estado: EstadoApp
             </option>
           ))}
         </select>
-        <button
-          onClick={aoAbrirCelular}
-          className="flex items-center gap-1.5 rounded px-2 py-1 text-zinc-300 hover:bg-zinc-800 hover:text-white"
-          title="Conectar e ver celulares"
-        >
-          <span className={`size-2 rounded-full ${estado.celular.erro ? 'bg-red-500' : estado.celular.conectados > 0 ? 'bg-emerald-500' : 'bg-zinc-600'}`} />
-          Celular{estado.celular.conectados > 0 ? ` (${estado.celular.conectados})` : ''}
-        </button>
-        <button
-          onClick={() => hub.abrirOpcoes()}
-          className="flex items-center gap-1.5 rounded px-2 py-1 text-zinc-300 hover:bg-zinc-800 hover:text-white"
-          title="Economia de memória e de processamento"
-        >
-          {estado.memoria === 'reduzida' && <span className="size-2 rounded-full bg-emerald-500" />}
-          Opções
-        </button>
-        <span title="Consumo total do app (todos os processos)">
-          CPU {estado.total.cpu}% · RAM {formatarRam(estado.total.ramMB)}
-        </span>
       </div>
     </header>
+  )
+}
+
+function BarraRodape({ estado }: { estado: EstadoApp }) {
+  return (
+    <footer className="flex h-6 shrink-0 items-center justify-between border-t border-zinc-800 bg-zinc-950 px-3 text-[11px] text-zinc-500">
+      <span>
+        {estado.contas.length} {estado.contas.length === 1 ? 'conta' : 'contas'}
+        {estado.celular.conectados > 0 ? ` · ${estado.celular.conectados} celular(es)` : ''}
+      </span>
+      <span className="tabular-nums" title="Consumo total do app (todos os processos)">
+        CPU {estado.total.cpu}% · RAM {formatarRam(estado.total.ramMB)}
+      </span>
+    </footer>
+  )
+}
+
+function MenuConta({
+  conta,
+  emFoco,
+  x,
+  y,
+  aoFechar,
+}: {
+  conta: ContaView
+  emFoco: boolean
+  x: number
+  y: number
+  aoFechar: () => void
+}) {
+  const [renomeando, setRenomeando] = useState(false)
+  const st = status(conta)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') aoFechar()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [aoFechar])
+
+  const left = Math.min(x, Math.max(8, window.innerWidth - 296))
+  const top = Math.min(y, Math.max(8, window.innerHeight - 360))
+
+  return (
+    <div className="fixed inset-0 z-50" onClick={aoFechar} onContextMenu={(e) => { e.preventDefault(); aoFechar() }}>
+      <div
+        className="fixed w-72 rounded-xl border border-zinc-700 bg-zinc-900 p-2 text-xs text-zinc-200 shadow-2xl"
+        style={{ left, top }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-2 flex items-center gap-2.5 rounded-lg border border-zinc-800 bg-zinc-950/80 p-2.5">
+          <div className="relative flex size-9 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-xs font-bold text-white">
+            {iniciaisConta(conta.apelido)}
+            <span className={`absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-zinc-950 ${st.cor}`} />
+          </div>
+          <div className="min-w-0 flex-1">
+            {renomeando ? (
+              <input
+                autoFocus
+                defaultValue={conta.apelido}
+                maxLength={32}
+                className="w-full rounded bg-zinc-800 px-1.5 py-0.5 text-sm font-semibold text-white outline-none"
+                onBlur={(e) => {
+                  setRenomeando(false)
+                  void hub.renomear(conta.id, e.target.value)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur()
+                  if (e.key === 'Escape') setRenomeando(false)
+                }}
+              />
+            ) : (
+              <p className="truncate text-sm font-semibold text-white">{conta.apelido}</p>
+            )}
+            <p className="truncate text-[11px] text-zinc-400">
+              {st.texto}
+              {conta.sessaoMs !== null ? ` · ligada há ${formatarDuracao(conta.sessaoMs)}` : ''}
+            </p>
+          </div>
+        </div>
+
+        <div className="mb-2 grid grid-cols-4 gap-1.5">
+          <button
+            onClick={() => {
+              void hub.ligar(conta.id, !conta.ligada)
+              aoFechar()
+            }}
+            className="flex flex-col items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/60 px-1 py-2 hover:bg-zinc-800 hover:text-white"
+          >
+            <span>⏻</span>
+            <span>{conta.ligada ? 'Desligar' : 'Ligar'}</span>
+          </button>
+          <button
+            disabled={!conta.ligada}
+            onClick={() => {
+              void hub.recarregar(conta.id)
+              aoFechar()
+            }}
+            className="flex flex-col items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/60 px-1 py-2 hover:bg-zinc-800 hover:text-white disabled:opacity-40"
+          >
+            <span>↻</span>
+            <span>Recarregar</span>
+          </button>
+          <button
+            disabled={!conta.ligada}
+            onClick={() => {
+              void hub.definirResumo(conta.id, !conta.resumo)
+              aoFechar()
+            }}
+            className="flex flex-col items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/60 px-1 py-2 hover:bg-zinc-800 hover:text-white disabled:opacity-40"
+          >
+            <span>≡</span>
+            <span>{conta.resumo ? 'Jogo' : 'Resumo'}</span>
+          </button>
+          <button
+            onClick={() => {
+              void hub.focar(emFoco ? null : conta.id)
+              aoFechar()
+            }}
+            className="flex flex-col items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/60 px-1 py-2 hover:bg-zinc-800 hover:text-white"
+          >
+            <span>⌖</span>
+            <span>{emFoco ? 'Sair foco' : 'Focar'}</span>
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-0.5 border-t border-zinc-800 pt-1.5">
+          <button
+            onClick={() => setRenomeando(true)}
+            className="flex items-center justify-between rounded-md px-2.5 py-1.5 text-left hover:bg-zinc-800"
+          >
+            <span>Renomear...</span>
+            <span className="text-[10px] text-zinc-500">duplo clique</span>
+          </button>
+          <button
+            onClick={() => {
+              hub.abrirMenu(conta.id)
+              aoFechar()
+            }}
+            className="rounded-md px-2.5 py-1.5 text-left hover:bg-zinc-800"
+          >
+            Mais opções (grupo, etc.)...
+          </button>
+          <div className="my-1 border-t border-zinc-800" />
+          <button
+            onClick={() => {
+              void hub.sair(conta.id)
+              aoFechar()
+            }}
+            className="rounded-md px-2.5 py-1.5 text-left text-rose-400 hover:bg-rose-500/10"
+          >
+            Limpar dados (deslogar)...
+          </button>
+          <button
+            onClick={() => {
+              void hub.removerConta(conta.id)
+              aoFechar()
+            }}
+            className="rounded-md px-2.5 py-1.5 text-left text-rose-400 hover:bg-rose-500/10"
+          >
+            Excluir conta...
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 
