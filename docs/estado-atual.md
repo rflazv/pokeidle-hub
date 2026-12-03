@@ -15,17 +15,24 @@ Leia este arquivo primeiro ao continuar o projeto num novo chat.
 - **Opções:** "Memória RAM reduzida" e "Contas fora da tela" (modo seguro ou economia máxima).
 - **Automação:** CI no GitHub Actions (`.github/workflows/ci.yml`) com testes, build e `.exe` do Windows.
 - **Experimentos:** resultados em [experimentos.md](experimentos.md).
+- **Login no Windows:** login com captcha testado com conta real, sem erros.
+
+## Repositório e PRs
+
+- Repositório público: [rflazv/pokeidle-hub](https://github.com/rflazv/pokeidle-hub).
+- Cada mudança vai num PR. O GitHub Actions da conta está travado por uma pendência de cobrança, então antes de aprovar um PR rodamos no PC `corepack pnpm typecheck`, `corepack pnpm test` e `corepack pnpm build`. Se o Actions voltar a rodar, ele confere também.
+- No Windows, use `corepack pnpm ...` (o `pnpm` não está no PATH).
 
 ## Ainda não testado com conta real (no Windows)
 
-- Login com o captcha e os números lidos da tela.
+- Os números lidos da tela (nick, nível, moedas, hunt).
 - Se a "economia máxima" mantém a caçada rodando.
 - Quanto a "memória reduzida" economiza de fato.
 - O card de sessão com uma conta logada. Foi testado só com uma cópia da estrutura do jogo.
 
 ## Próximos passos sugeridos
 
-1. Testar no Windows e corrigir o que aparecer.
+1. Conferir no Windows os números lidos da tela e corrigir o que aparecer.
 2. Miniaturas das contas no painel do celular.
 3. Mostrar no celular os números do card de sessão.
 4. Histórico de farm.
