@@ -16,6 +16,7 @@ Leia este arquivo primeiro ao continuar o projeto num novo chat.
 - **Automação:** CI no GitHub Actions (`.github/workflows/ci.yml`) com testes, build e `.exe` do Windows.
 - **Experimentos:** resultados em [experimentos.md](experimentos.md).
 - **Login no Windows:** login com captcha testado com conta real, sem erros.
+- **Leitura da tela com conta real:** nick, nível, moedas por hora e status no cabeçalho; nick, nível, XP, moedas e hunt no modo resumo; e os números do card Sessão. Tudo conferido no Windows.
 
 ## Repositório e PRs
 
@@ -25,14 +26,11 @@ Leia este arquivo primeiro ao continuar o projeto num novo chat.
 
 ## Ainda não testado com conta real (no Windows)
 
-- Os números lidos da tela (nick, nível, moedas, hunt).
 - Se a "economia máxima" mantém a caçada rodando.
 - Quanto a "memória reduzida" economiza de fato.
-- O card de sessão com uma conta logada. Foi testado só com uma cópia da estrutura do jogo.
-
 ## Próximos passos sugeridos
 
-1. Conferir no Windows os números lidos da tela e corrigir o que aparecer.
+1. Testar no Windows a "economia máxima" e a "memória reduzida".
 2. Miniaturas das contas no painel do celular.
 3. Mostrar no celular os números do card de sessão.
 4. Histórico de farm.
